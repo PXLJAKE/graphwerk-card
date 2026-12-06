@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), versions fol
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-06
+
 - Visual editor with four tabs (Data, Chart, Time range, Look) built on Home Assistant's own form fields, in German and English.
 - "Import apexcharts-card config" in the editor: paste YAML, get a Graphwerk card plus a short report of what was taken over, adapted or is not supported yet.
 - The editor code is only downloaded when you open the editor; dashboards stay as light as before.
