@@ -3,7 +3,7 @@
 Modern chart card for Home Assistant dashboards, built on [Apache ECharts](https://echarts.apache.org/).
 A successor for the archived `apexcharts-card`: your existing YAML keeps working after changing the card type.
 
-> **Pre-release.** Graphwerk is in early testing. The visual editor follows in the next versions.
+> **Early version.** Graphwerk is in early testing. The visual editor follows in version 0.2.0.
 
 ![Graphwerk cards in the light theme (example data)](docs/images/overview-light.png)
 
