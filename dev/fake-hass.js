@@ -14,6 +14,12 @@ const generators = {
     const h = new Date(t).getHours() + new Date(t).getMinutes() / 60;
     return h < 8 || h > 16.5 ? 0 : Math.max(0, 6.5 * Math.sin(((h - 8) / 8.5) * Math.PI) + (Math.sin(t / 900000) * 0.6));
   },
+  // Bathroom: window opened at 14:00, temperature drops 9 degrees at once and recovers slowly.
+  "sensor.temperature_bath": (t) => {
+    const h = (t - dayStart) / H;
+    const drop = h >= 14 ? 9 * Math.exp(-(h - 14) / 1.2) : 0;
+    return Math.round((22 - h * 0.03 - drop + 0.06 * Math.sin(t / 1500000)) * 10) / 10;
+  },
   "sensor.battery_soc": (t) => 35 + 50 * Math.max(0, Math.min(1, (new Date(t).getHours() - 9) / 6)),
 };
 
@@ -36,6 +42,7 @@ export const hass = {
   states: {
     "sensor.temperature_living": state("sensor.temperature_living", 21.4, { friendly_name: "Wohnzimmer", unit_of_measurement: "°C" }),
     "sensor.temperature_outside": state("sensor.temperature_outside", 3.2, { friendly_name: "Außen", unit_of_measurement: "°C" }),
+    "sensor.temperature_bath": state("sensor.temperature_bath", 21.8, { friendly_name: "Bad", unit_of_measurement: "°C" }),
     "sensor.pv_power": state("sensor.pv_power", 2.1, { friendly_name: "PV-Leistung", unit_of_measurement: "kW" }),
     "sensor.battery_soc": state("sensor.battery_soc", 78, { friendly_name: "Akku", unit_of_measurement: "%" }),
     "sensor.electricity_price": state("sensor.electricity_price", 0.27, { friendly_name: "Strompreis", unit_of_measurement: "EUR/kWh", today: prices.slice(0, 24), tomorrow: prices.slice(24) }),
@@ -49,7 +56,15 @@ export const hass = {
         const gen = generators[id];
         if (!gen) continue;
         const rows = [];
-        for (let t = start; t <= end; t += 5 * 60_000) rows.push({ s: gen(t).toFixed(2), lu: t / 1000 });
+        // Like the real recorder: a row only when the value changes (sparse, uneven spacing).
+        const sparse = id === "sensor.temperature_bath";
+        let last;
+        for (let t = start; t <= end; t += (sparse ? 1 : 5) * 60_000) {
+          const v = gen(t).toFixed(2);
+          if (sparse && v === last) continue;
+          rows.push({ s: v, lu: t / 1000 });
+          last = v;
+        }
         out[id] = rows;
       }
       return out;

@@ -5,6 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), versions fol
 
 ## Unreleased
 
+- Sudden jumps (e.g. a window is opened and the temperature drops) are drawn as a jump. Before, the line sloped slowly towards the jump because Home Assistant only stores values when they change.
+- Smooth lines no longer swing above or below the real values around jumps.
+
 - Editor: the style field explains that series settings (colour, line width, opacity, curve) win over the style, so imported cards change less.
 
 ## 0.2.0 - 2026-12-06

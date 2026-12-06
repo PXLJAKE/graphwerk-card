@@ -71,6 +71,40 @@ export function extendPoints(points: Point[], until: number): Point[] {
   return [...points, [until, last[1]]];
 }
 
+function median(values: number[]): number {
+  if (!values.length) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[sorted.length >> 1];
+}
+
+/**
+ * Home Assistant only stores a value when it changes. After a quiet phase a sudden jump
+ * (window opened, device switched on) would be drawn as a long slope that never happened.
+ * This keeps the old value until shortly before such a jump. Evenly spaced data is left alone.
+ */
+export function holdBeforeJumps(points: Point[]): Point[] {
+  if (points.length < 4) return points;
+  const gaps: number[] = [];
+  const steps: number[] = [];
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1][1];
+    const b = points[i][1];
+    gaps.push(points[i][0] - points[i - 1][0]);
+    if (a !== null && b !== null && a !== b) steps.push(Math.abs(b - a));
+  }
+  const gap = median(gaps);
+  const step = median(steps);
+  if (gap <= 0 || step <= 0) return points;
+  const out: Point[] = [points[0]];
+  for (let i = 1; i < points.length; i++) {
+    const [t0, v0] = points[i - 1];
+    const [t1, v1] = points[i];
+    if (v0 !== null && v1 !== null && t1 - t0 > 2 * gap && Math.abs(v1 - v0) > 4 * step) out.push([t1 - Math.min(gap, 60_000), v0]);
+    out.push(points[i]);
+  }
+  return out;
+}
+
 function hexToRgba(color: string, alpha: number): string {
   const m = /^#([0-9a-f]{6})$/i.exec(color);
   if (!m) return color;
@@ -169,6 +203,7 @@ export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx:
     // Mirror chart: series below the zero line are drawn negative, labels still show positive values.
     if (mirror && mirrorSide(s, index) === "bottom") data = data.map(([t, v]) => [t, v === null ? null : -Math.abs(v)]);
     else if (mirror) data = data.map(([t, v]) => [t, v === null ? null : Math.abs(v)]);
+    if (type !== "column" && s.curve !== "stepline") data = holdBeforeJumps(data);
     if (type !== "column" && extendTo) data = extendPoints(data, extendTo === "now" ? Math.min(ctx.now, ctx.end) : ctx.end);
 
     if (s.color_threshold?.length) {
@@ -209,7 +244,9 @@ export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx:
       showSymbol: false,
       symbol: "circle",
       symbolSize: 6,
-      smooth: s.curve === "smooth" || (s.curve === undefined && preset.smoothDefault) ? 0.3 : false,
+      smooth: s.curve === "smooth" || (s.curve === undefined && preset.smoothDefault) ? 0.4 : false,
+      // Monotone smoothing never swings above or below the real values, so jumps get no extra spike.
+      smoothMonotone: "x",
       step: s.curve === "stepline" ? "end" : false,
       sampling: "lttb",
       connectNulls: false,
