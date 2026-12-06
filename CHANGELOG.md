@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), versions fol
 
 ## Unreleased
 
+## 0.1.0 - 2026-12-06
+
+First stable test version, same features as 0.1.0-beta.1. Published as a stable release because the Home Assistant Marketplace (HACS) cannot install a repository whose only release is a pre-release. The visual editor follows in 0.2.0.
+
+- HACS validation runs only after stable releases.
+
 ## 0.1.0-beta.1 - 2026-12-06
 
 First pre-release for testing.
