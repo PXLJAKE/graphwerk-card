@@ -103,6 +103,10 @@ export class GraphwerkCardEditor extends LitElement {
       data_path_multiply: path.multiply,
       hidden: !!show.hidden_by_default,
       in_header: show.in_header !== false,
+      line_style: s.line_style ?? (s.stroke_dash ? "dashed" : "solid"),
+      extremas: !show.extremas ? "none" : typeof show.extremas === "string" && !show.extremas.includes("min") ? "max" : typeof show.extremas === "string" && !show.extremas.includes("max") ? "min" : "both",
+      average: !!show.average,
+      compare: s.compare ?? "none",
     };
   }
 
@@ -148,6 +152,26 @@ export class GraphwerkCardEditor extends LitElement {
           ...(grouped ? [{ name: "group_duration", selector: select([["5min", "5min"], ["15min", "15min"], ["1h", "1h"], ["1d", "1d"], ["1w", "1w"]], true) }] : []),
         ],
       },
+      ...(s.type === "column"
+        ? []
+        : [
+            {
+              type: "grid",
+              name: "",
+              schema: [
+                { name: "line_style", selector: select([["solid", o.solid], ["dashed", o.dashed], ["dotted", o.dotted]]) },
+                { name: "compare", selector: select([["none", o.compare_none], ["1d", o.compare_1d], ["7d", o.compare_7d], ["30d", o.compare_30d], ["365d", o.compare_365d]], true) },
+              ],
+            },
+          ]),
+      {
+        type: "grid",
+        name: "",
+        schema: [
+          { name: "extremas", selector: select([["none", o.ext_none], ["both", o.ext_both], ["max", o.ext_max], ["min", o.ext_min]]) },
+          { name: "average", selector: { boolean: {} } },
+        ],
+      },
       {
         type: "grid",
         name: "",
@@ -165,7 +189,13 @@ export class GraphwerkCardEditor extends LitElement {
     const show = { ...((s.show as Record<string, unknown>) ?? {}) };
     show.in_header = v.in_header === false ? false : undefined;
     show.hidden_by_default = v.hidden ? true : undefined;
+    show.extremas = v.extremas === "both" ? true : v.extremas === "max" || v.extremas === "min" ? v.extremas : undefined;
+    show.average = v.average ? true : undefined;
     const patch: Record<string, unknown> = {
+      line_style: !v.line_style || v.line_style === "solid" ? undefined : v.line_style,
+      // The simple line style replaces a dash length taken over from apexcharts-card.
+      ...(v.line_style && v.line_style !== (s.line_style ?? (s.stroke_dash ? "dashed" : "solid")) ? { stroke_dash: undefined } : {}),
+      compare: !v.compare || v.compare === "none" ? undefined : v.compare,
       entity: v.entity,
       name: v.name || undefined,
       type: v.type === "line" && !s.type ? undefined : v.type,
@@ -321,14 +351,19 @@ export class GraphwerkCardEditor extends LitElement {
       now_show: !!getPath(this._config, "now.show"),
       now_label: getPath(this._config, "now.label"),
       height: this._config.height,
+      palette: this._config.palette ?? "style",
+      zoom: !!this._config.zoom,
     };
-    return this._form(
+    const palettes = ["modern", "energy", "muted", "ocean", "sunset", "forest", "pastel", "accessible"] as const;
+    return html`${this._form(
       [
         { name: "style", selector: select([["modern", o.modern], ["minimal", o.minimal], ["energy", o.energy]]) },
+        { name: "palette", selector: select([["style", o.pal_style], ...palettes.map((p): [string, string] => [p, o[`pal_${p}`]])]) },
         { name: "title", selector: { text: {} } },
         { type: "grid", name: "", schema: [{ name: "show_states", selector: { boolean: {} } }, { name: "colorize_states", selector: { boolean: {} } }] },
         { type: "grid", name: "", schema: [{ name: "legend", selector: select([["auto", o.auto], ["show", o.show], ["hide", o.hide]]) }, { name: "height", selector: { number: { mode: "box", min: 80, max: 1000, unit_of_measurement: "px" } } }] },
         { type: "grid", name: "", schema: [{ name: "now_show", selector: { boolean: {} } }, ...(data.now_show ? [{ name: "now_label", selector: { text: {} } }] : [])] },
+        { name: "zoom", selector: { boolean: {} } },
       ],
       data,
       (v) => {
@@ -340,9 +375,42 @@ export class GraphwerkCardEditor extends LitElement {
         c = setPath(c, "now.show", v.now_show || undefined);
         c = setPath(c, "now.label", v.now_show ? v.now_label || undefined : undefined);
         c = setPath(c, "height", v.height || undefined);
+        c = setPath(c, "palette", !v.palette || v.palette === "style" ? undefined : v.palette);
+        c = setPath(c, "zoom", v.zoom || undefined);
         this._emit(c);
       },
-    );
+    )}
+    ${this._renderLines()}`;
+  }
+
+  /** Horizontal limit lines, e.g. a price limit. */
+  private _renderLines(): TemplateResult {
+    const lines = Array.isArray(this._config.lines) ? (this._config.lines as Array<Record<string, unknown>>) : [];
+    const set = (next: Array<Record<string, unknown>>) => this._emit(setPath(this._config, "lines", next.length ? next : undefined));
+    return html`<h4>${this.t.lines_title}</h4>
+      <p class="hint">${this.t.lines_hint}</p>
+      ${lines.map(
+        (line, i) =>
+          html`<div class="line-row">
+            ${this._form(
+              [
+                {
+                  type: "grid",
+                  name: "",
+                  schema: [
+                    { name: "line_value", selector: { number: { mode: "box", step: "any" } } },
+                    { name: "line_label", selector: { text: {} } },
+                    { name: "color", selector: { text: {} } },
+                  ],
+                },
+              ],
+              { line_value: line.value, line_label: line.label, color: line.color },
+              (v) => set(lines.map((l, k) => (k === i ? clean({ ...l, value: v.line_value ?? 0, label: v.line_label || undefined, color: v.color || undefined }) : l))),
+            )}
+            <button class="icon" title=${this.t.remove} @click=${() => set(lines.filter((_, k) => k !== i))}>✕</button>
+          </div>`,
+      )}
+      <button class="add" @click=${() => set([...lines, { value: 0 }])}>+ ${this.t.lines_add}</button>`;
   }
 
   // ---------- Import and report ----------
@@ -485,6 +553,20 @@ export class GraphwerkCardEditor extends LitElement {
     button.icon[disabled] {
       opacity: 0.3;
       cursor: default;
+    }
+    h4 {
+      margin: 20px 0 4px;
+      font-size: 14px;
+      font-weight: 500;
+    }
+    .line-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .line-row > :first-child {
+      flex: 1;
+      min-width: 0;
     }
     button.add,
     button.text,

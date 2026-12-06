@@ -68,8 +68,23 @@ describe("buildOption", () => {
 
   it("adds the now line only inside the window", () => {
     const cfg = normalizeConfig({ type: "x", now: { show: true, label: "Jetzt" }, series: [{ entity: "a" }] });
-    expect(seriesOf(buildOption(cfg, [input({})], ctx))[0].markLine).toBeDefined();
-    expect(seriesOf(buildOption(cfg, [input({})], { ...ctx, now: 30 * H }))[0].markLine).toBeUndefined();
+    expect(seriesOf(buildOption(cfg, [input({})], ctx)).some((s) => s.markLine)).toBe(true);
+    expect(seriesOf(buildOption(cfg, [input({})], { ...ctx, now: 30 * H })).some((s) => s.markLine)).toBe(false);
+  });
+
+  it("draws limit lines, extremas, average, line styles and the comparison", () => {
+    const cfg = normalizeConfig({ type: "x", zoom: true, palette: "ocean", lines: [{ value: "30", label: "Limit", color: "ff0000" }, { value: "x" }], series: [{ entity: "a" }] });
+    expect(cfg.lines).toEqual([{ value: 30, label: "Limit", color: "#ff0000" }]);
+    const main = input({ name: "A", line_style: "dotted", show: { extremas: "min", average: true } });
+    const o = buildOption(cfg, [{ ...main, compare: [[0, 1], [H, 2]] }], { ...ctx, zoom: [H, 2 * H] });
+    const series = seriesOf(o) as unknown as Array<{ name?: string; color: string; lineStyle: { type: unknown }; markPoint: { data: Array<{ type: string }> }; markLine: { data: Array<{ yAxis?: number }> } }>;
+    expect(series.map((s) => s.name)).toEqual(["A", "A ⟲", undefined]);
+    expect(series[0].color).toBe("#0ea5e9");
+    expect(series[0].lineStyle.type).toEqual([2, 4]);
+    expect(series[0].markPoint.data.map((d: { type: string }) => d.type)).toEqual(["min"]);
+    expect(series[0].markLine.data).toEqual([{ type: "average" }]);
+    expect(series[2].markLine.data[0].yAxis).toBe(30);
+    expect((o.dataZoom as Array<Record<string, unknown>>)[0]).toMatchObject({ startValue: H, endValue: 2 * H, zoomOnMouseWheel: "ctrl" });
   });
 
   it("hides series from chart and legend as configured", () => {

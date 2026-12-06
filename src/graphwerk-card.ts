@@ -30,6 +30,8 @@ export class GraphwerkCard extends LitElement {
   private _error?: string;
   private _loading = false;
   private _points: Point[][] = [];
+  private _compare: Array<Point[] | undefined> = [];
+  private _zoom?: [number, number];
   private _chart?: ECharts;
   private _resize?: ResizeObserver;
   private _visibility?: IntersectionObserver;
@@ -156,8 +158,12 @@ export class GraphwerkCard extends LitElement {
     this._loading = this._points.length === 0;
     const [start, end] = computeWindow(config.graph_span, config.span);
     try {
-      const points = await Promise.all(config.series.map((s) => loadSeries(hass, s, start, end)));
+      const [points, compare] = await Promise.all([
+        Promise.all(config.series.map((s) => loadSeries(hass, s, start, end))),
+        Promise.all(config.series.map((s) => this._loadCompare(hass, s, start, end))),
+      ]);
       if (token !== this._loadToken) return; // a newer config or reload won
+      this._compare = compare;
       this._points = points.map((p, i) => appendLive(p, this._hass ?? hass, config.series[i]));
       this._error = undefined;
       this.requestUpdate(); // header values of attribute series
@@ -167,6 +173,18 @@ export class GraphwerkCard extends LitElement {
     }
     this._loading = false;
     this._scheduleChart(true);
+  }
+
+  /** Loads the same series from an earlier period ("compare: 1d"), shifted into the current window. */
+  private async _loadCompare(hass: HomeAssistant, s: SeriesConfig, start: number, end: number): Promise<Point[] | undefined> {
+    const back = Math.abs(parseDuration(s.compare) ?? 0);
+    if (!back || s.type === "column" || s.data_path || s.data_generator) return undefined;
+    const own = parseDuration(s.offset) ?? 0;
+    try {
+      return await loadSeries(hass, { ...s, offset: `${own - back}ms` }, start, end);
+    } catch {
+      return undefined; // the comparison is optional, the chart still works without it
+    }
   }
 
   private _scheduleChart(immediate = false): void {
@@ -206,6 +224,17 @@ export class GraphwerkCard extends LitElement {
       const { createChart } = await import("./chart/engine");
       if (!this.isConnected || this._chart) return;
       this._chart = createChart(el);
+      // Remember the zoomed range, because every redraw rebuilds the chart option.
+      this._chart.on("datazoom", () => {
+        const zoom = (this._chart?.getOption() as { dataZoom?: Array<{ startValue?: number; endValue?: number; start?: number; end?: number }> }).dataZoom?.[0];
+        if (!zoom || typeof zoom.startValue !== "number" || typeof zoom.endValue !== "number") return;
+        this._zoom = (zoom.start ?? 0) <= 0.01 && (zoom.end ?? 100) >= 99.99 ? undefined : [zoom.startValue, zoom.endValue];
+      });
+      this._chart.getZr().on("dblclick", () => {
+        if (!this._zoom) return;
+        this._zoom = undefined;
+        this._scheduleChart(true);
+      });
     }
     this._dirty = false;
     const now = Date.now();
@@ -215,8 +244,10 @@ export class GraphwerkCard extends LitElement {
       name: this._seriesName(s),
       unit: this._seriesUnit(s),
       points: this._points[i].filter((p) => p[0] >= start - 86_400_000 && p[0] <= end + 86_400_000),
+      compare: this._compare[i],
     }));
-    const option = buildOption(config, inputs, { start, end, now, theme: this._theme(), locale: this._locale() });
+    const zoom = config.zoom ? this._zoom : undefined;
+    const option = buildOption(config, inputs, { start, end, now, theme: this._theme(), locale: this._locale(), zoom });
     this._chart.setOption(option, { notMerge: true, lazyUpdate: true });
   }
 

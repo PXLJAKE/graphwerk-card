@@ -65,7 +65,7 @@ describe("apexcharts-card configs", () => {
     expect(cfg.series[0].color_threshold?.map((t) => t.value)).toEqual([18, 22]);
     const s = statuses(temperatures);
     expect(s["experimental.color_threshold"]).toBe("ok");
-    expect(s["series[0].show.extremas"]).toBe("unsupported");
+    expect(s["series[0].show.extremas"]).toBeUndefined(); // supported since 0.3.0
     expect(s["series[1].time_delta"]).toBe("unsupported");
 
     const option = buildOption(cfg, cfg.series.map((c) => ({ cfg: c, name: c.entity, unit: "", points: [[0, 20]] })), { start: 0, end: 10, now: 5, theme, locale: "de" });

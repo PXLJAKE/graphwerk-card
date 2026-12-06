@@ -51,6 +51,9 @@ const MAIN: Record<string, [ReportStatus, string?]> = {
   brush: [UNSUPPORTED, "Die Zoom-Leiste (brush) kommt in einer späteren Version."],
   layout: [UNSUPPORTED, "Das kompakte Layout kommt in einer späteren Version."],
   color_list: [OK],
+  palette: [OK],
+  zoom: [OK],
+  lines: [OK],
 };
 
 const SERIES: Record<string, [ReportStatus, string?]> = {
@@ -76,6 +79,8 @@ const SERIES: Record<string, [ReportStatus, string?]> = {
   show: [OK],
   color_threshold: [ADAPTED, "Farben wechseln stufenweise an den Schwellen statt als weicher Verlauf."],
   data_path: [OK],
+  line_style: [OK],
+  compare: [OK],
   fill_raw: [ADAPTED, "Lücken bleiben Lücken; mit group_by.fill lassen sie sich füllen."],
   time_delta: [UNSUPPORTED, "Kommt in einer späteren Version; offset verschiebt die ganze Reihe."],
   min: [UNSUPPORTED, "Nur für radialBar, das kommt in einer späteren Version."],
@@ -84,7 +89,6 @@ const SERIES: Record<string, [ReportStatus, string?]> = {
 };
 
 const SERIES_SHOW_UNSUPPORTED: Record<string, string> = {
-  extremas: "Höchst- und Tiefstwerte im Diagramm kommen in einer späteren Version.",
   datalabels: "Werte an den Punkten kommen in einer späteren Version.",
   in_brush: "Die Zoom-Leiste (brush) kommt in einer späteren Version.",
   as_duration: "Dauer-Anzeige kommt in einer späteren Version.",
