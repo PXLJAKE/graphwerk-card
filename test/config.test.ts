@@ -21,6 +21,6 @@ describe("normalizeConfig", () => {
   });
 
   it("names the series that has no entity", () => {
-    expect(() => normalizeConfig({ type: "x", series: [{ entity: "sensor.a" }, {}] })).toThrow(/Reihe 2/);
+    expect(() => normalizeConfig({ type: "x", series: [{ entity: "sensor.a" }, { name: "x" }] })).toThrow(/Reihe 2/);
   });
 });

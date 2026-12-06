@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "echarts": "6.1.0",
+    "js-yaml": "5.5.1",
     "lit": "3.3.3"
   },
   "devDependencies": {

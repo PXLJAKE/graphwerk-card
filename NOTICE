@@ -22,3 +22,8 @@ ZRender
 Copyright (c) Baidu Inc. and contributors
 Licensed under the BSD 3-Clause License.
 https://github.com/ecomfe/zrender
+
+js-yaml (used by the editor's import)
+Copyright (C) 2011-2015 by Vitaly Puzrin
+Licensed under the MIT License.
+https://github.com/nodeca/js-yaml
