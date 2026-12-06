@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), versions fol
 
 ## Unreleased
 
+## 0.1.1 - 2026-12-06
+
 - apexcharts-card configs from real dashboards: hex colours without `#` (`4DD0E1`) work, units with a leading space (`" W"`) are trimmed, `apex_config.chart.stacked` and `apex_config.stroke.dashArray` are taken over.
 - Header values apply `transform` and `invert` like the chart (e.g. battery power with `return -x;`).
 - Month change on the time axis is shown as date (`1.12.`) instead of an English month name.
