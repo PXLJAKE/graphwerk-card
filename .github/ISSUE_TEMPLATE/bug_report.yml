@@ -1,0 +1,26 @@
+name: Fehler melden / Bug report
+description: Etwas funktioniert nicht wie erwartet. / Something does not work as expected.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: Was ist passiert? / What happened?
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Karten-Konfiguration (YAML) / Card configuration (YAML)
+      description: Bitte ohne private Daten. / Please remove private data.
+      render: yaml
+  - type: input
+    id: versions
+    attributes:
+      label: Graphwerk- und Home-Assistant-Version / Graphwerk and Home Assistant version
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser / App / Gerät / Device

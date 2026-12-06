@@ -1,0 +1,15 @@
+name: Idee / Feature request
+description: Vorschlag für eine neue Funktion. / Suggest a new feature.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Was möchtest du darstellen? / What do you want to show?
+    validations:
+      required: true
+  - type: textarea
+    id: apex
+    attributes:
+      label: Wie sah das in apexcharts-card aus? (optional) / How did it look in apexcharts-card? (optional)
+      render: yaml

@@ -1,0 +1,33 @@
+import resolve from "@rollup/plugin-node-resolve";
+import typescript from "@rollup/plugin-typescript";
+import terser from "@rollup/plugin-terser";
+import { readFileSync } from "node:fs";
+
+const { version } = JSON.parse(readFileSync("./package.json", "utf8"));
+const injectVersion = { name: "inject-version", transform: (code) => code.replaceAll("__VERSION__", version) };
+
+// The entry file keeps the repository name (HACS requirement). Lazily loaded parts
+// (ECharts, chart types, editor) become separate files with a content hash, so a
+// browser never mixes an old cached chunk with a new entry file.
+// Licence notice kept in every output file (Apache-2.0 §4: bundled ECharts and ZRender).
+const banner =
+  `/*! Graphwerk ${version} | Apache-2.0 | includes Apache ECharts (Apache-2.0) and ZRender (BSD-3-Clause), ` +
+  "see https://github.com/PXLJAKE/graphwerk-card/blob/main/NOTICE */";
+
+export default {
+  input: "src/graphwerk-card.ts",
+  output: {
+    dir: "dist",
+    format: "es",
+    entryFileNames: "graphwerk-card.js",
+    chunkFileNames: "graphwerk-[name]-[hash].js",
+    sourcemap: false,
+    banner,
+  },
+  plugins: [
+    resolve(),
+    injectVersion,
+    typescript({ tsconfig: "./tsconfig.json", include: ["src/**/*.ts"] }),
+    terser({ format: { comments: /^!/ } }),
+  ],
+};
