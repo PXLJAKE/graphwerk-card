@@ -1,0 +1,230 @@
+/**
+ * Turns the card config plus loaded data into an ECharts option.
+ * Pure function without DOM or Home Assistant access, so it is easy to test.
+ */
+import type { GraphwerkConfig, SeriesConfig, YAxisConfig } from "../config";
+import type { Point } from "../data/types";
+
+export interface Theme {
+  text: string;
+  secondaryText: string;
+  divider: string;
+  background: string;
+  palette: string[];
+}
+
+export interface SeriesInput {
+  cfg: SeriesConfig;
+  name: string;
+  unit: string;
+  points: Point[];
+}
+
+export interface BuildContext {
+  start: number;
+  end: number;
+  now: number;
+  theme: Theme;
+  locale: string;
+}
+
+// Calm, modern colours that work on light and dark themes.
+export const DEFAULT_PALETTE = ["#3b82f6", "#f59e0b", "#10b981", "#ef4444", "#8b5cf6", "#06b6d4", "#ec4899", "#84cc16"];
+
+type Option = Record<string, unknown>;
+
+function axisLimit(value: number | string | undefined, kind: "min" | "max"): unknown {
+  if (value === undefined || value === "auto") return undefined;
+  if (typeof value === "number") return value;
+  const soft = /^~\s*(-?\d+(?:\.\d+)?)$/.exec(value);
+  if (soft) {
+    const limit = Number(soft[1]);
+    // Soft limit: show at least up to this value, more when the data needs it.
+    return kind === "min" ? (v: { min: number }) => Math.min(v.min, limit) : (v: { max: number }) => Math.max(v.max, limit);
+  }
+  const n = Number(value);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+function formatNumber(value: number, decimals: number | undefined, locale: string): string {
+  const d = decimals ?? (Math.abs(value) >= 100 ? 0 : Math.abs(value) >= 10 ? 1 : 2);
+  return value.toLocaleString(locale, { maximumFractionDigits: d, minimumFractionDigits: 0 });
+}
+
+/** Value that is valid at `time`: the newest point not after it (for prices and forecasts). */
+export function valueAt(points: Point[], time: number): number | null {
+  let value: number | null = null;
+  for (const [t, v] of points) {
+    if (t > time) break;
+    value = v;
+  }
+  return value;
+}
+
+/** Repeats the last value up to `until` so a line does not stop at the last state change. */
+export function extendPoints(points: Point[], until: number): Point[] {
+  const last = points[points.length - 1];
+  if (!last || last[1] === null || last[0] >= until) return points;
+  return [...points, [until, last[1]]];
+}
+
+function hexToRgba(color: string, alpha: number): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(color);
+  if (!m) return color;
+  const n = parseInt(m[1], 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+}
+
+export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx: BuildContext): Option {
+  const { theme, locale } = ctx;
+  const yaxes: YAxisConfig[] = config.yaxis?.length ? config.yaxis : [{}];
+  const axisIndex = (id: string | undefined) => {
+    const i = id ? yaxes.findIndex((y) => y.id === id) : 0;
+    return i < 0 ? 0 : i;
+  };
+
+  const legendSelected: Record<string, boolean> = {};
+  const legendData: string[] = [];
+  const series: Option[] = [];
+
+  inputs.forEach((input, index) => {
+    const s = input.cfg;
+    if (s.show?.in_chart === false) return;
+    const color = s.color ?? theme.palette[index % theme.palette.length];
+    const type = s.type ?? "line";
+    const extendTo = s.extend_to === undefined ? "end" : s.extend_to;
+    let data = input.points;
+    if (type !== "column" && extendTo) data = extendPoints(data, extendTo === "now" ? Math.min(ctx.now, ctx.end) : ctx.end);
+
+    if (s.show?.in_legend !== false) legendData.push(input.name);
+    if (s.show?.hidden_by_default) legendSelected[input.name] = false;
+
+    const common: Option = {
+      name: input.name,
+      data,
+      color,
+      yAxisIndex: axisIndex(s.yaxis_id),
+      ...(config.stacked ? { stack: `stack-${axisIndex(s.yaxis_id)}` } : {}),
+    };
+
+    if (type === "column") {
+      series.push({
+        ...common,
+        type: "bar",
+        barMaxWidth: 24,
+        itemStyle: { borderRadius: [3, 3, 0, 0], opacity: s.opacity ?? 1 },
+      });
+      return;
+    }
+    const opacity = s.opacity ?? (type === "area" ? 0.35 : 1);
+    series.push({
+      ...common,
+      type: "line",
+      showSymbol: false,
+      symbol: "circle",
+      symbolSize: 6,
+      smooth: s.curve === "smooth" ? 0.3 : false,
+      step: s.curve === "stepline" ? "end" : false,
+      sampling: "lttb",
+      connectNulls: false,
+      lineStyle: { width: s.stroke_width ?? 2, type: s.stroke_dash ? [s.stroke_dash, s.stroke_dash] : "solid" },
+      ...(type === "area"
+        ? {
+            areaStyle: {
+              color: {
+                type: "linear",
+                x: 0,
+                y: 0,
+                x2: 0,
+                y2: 1,
+                colorStops: [
+                  { offset: 0, color: hexToRgba(color, opacity) },
+                  { offset: 1, color: hexToRgba(color, 0.02) },
+                ],
+              },
+            },
+          }
+        : {}),
+    });
+  });
+
+  // "Now" marker, useful as soon as the window reaches into the future (prices, forecasts).
+  if (config.now?.show && series.length && ctx.now > ctx.start && ctx.now < ctx.end) {
+    series[0].markLine = {
+      silent: true,
+      symbol: "none",
+      animation: false,
+      lineStyle: { color: config.now.color ?? theme.secondaryText, type: "dashed", width: 1 },
+      label: { show: !!config.now.label, formatter: config.now.label ?? "", color: theme.secondaryText, position: "end" },
+      data: [{ xAxis: ctx.now }],
+    };
+  }
+
+  const units = new Map(inputs.map((i) => [i.name, i]));
+  const timeFormat = new Intl.DateTimeFormat(locale, { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+  return {
+    animation: true,
+    animationDuration: 300,
+    animationDurationUpdate: 0,
+    textStyle: { fontFamily: "inherit" },
+    grid: { left: 4, right: 8, top: 12, bottom: legendData.length > 1 ? 32 : 4, containLabel: true },
+    legend: {
+      show: legendData.length > 1,
+      data: legendData,
+      selected: legendSelected,
+      bottom: 0,
+      icon: "roundRect",
+      itemWidth: 12,
+      itemHeight: 4,
+      textStyle: { color: theme.secondaryText },
+    },
+    tooltip: {
+      trigger: "axis",
+      confine: true,
+      backgroundColor: theme.background,
+      borderColor: theme.divider,
+      textStyle: { color: theme.text },
+      axisPointer: { type: "line", lineStyle: { color: theme.divider } },
+      formatter: (params: Array<{ seriesName: string; value: Point; color: string; axisValue: number }>) => {
+        if (!params.length) return "";
+        const head = `<div style="opacity:.7;margin-bottom:4px">${timeFormat.format(params[0].axisValue)}</div>`;
+        const rows = params
+          .filter((p) => p.value?.[1] !== null && p.value?.[1] !== undefined)
+          .map((p) => {
+            const input = units.get(p.seriesName);
+            const value = formatNumber(p.value[1] as number, input?.cfg.float_precision, locale);
+            return `<div><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${p.color};margin-right:6px"></span>${p.seriesName}: <b>${value}${input?.unit ? " " + input.unit : ""}</b></div>`;
+          });
+        return head + rows.join("");
+      },
+    },
+    xAxis: {
+      type: "time",
+      min: ctx.start,
+      max: ctx.end,
+      axisLine: { lineStyle: { color: theme.divider } },
+      axisTick: { show: false },
+      axisLabel: {
+        color: theme.secondaryText,
+        hideOverlap: true,
+        formatter: { year: "{yyyy}", month: "{MMM}", day: "{d}.{M}.", hour: "{HH}:{mm}", minute: "{HH}:{mm}", second: "{HH}:{mm}:{ss}" },
+      },
+      splitLine: { show: false },
+    },
+    yAxis: yaxes.map((y) => ({
+      type: "value",
+      show: y.show !== false,
+      position: y.opposite ? "right" : "left",
+      min: axisLimit(y.min, "min"),
+      max: axisLimit(y.max, "max"),
+      scale: true,
+      axisLabel: {
+        color: theme.secondaryText,
+        formatter: (v: number) => formatNumber(v, y.decimals, locale),
+      },
+      splitLine: { lineStyle: { color: theme.divider, type: "dashed", opacity: 0.6 } },
+    })),
+    series,
+  };
+}

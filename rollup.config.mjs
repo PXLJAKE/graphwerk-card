@@ -4,7 +4,15 @@ import terser from "@rollup/plugin-terser";
 import { readFileSync } from "node:fs";
 
 const { version } = JSON.parse(readFileSync("./package.json", "utf8"));
-const injectVersion = { name: "inject-version", transform: (code) => code.replaceAll("__VERSION__", version) };
+// Replaces build-time constants: our version, and the NODE_ENV check that ECharts uses to
+// strip its development warnings (browsers have no `process`, so it must not stay in the bundle).
+const replaceConstants = {
+  name: "replace-constants",
+  transform: (code) =>
+    code.includes("__VERSION__") || code.includes("process.env.NODE_ENV")
+      ? { code: code.replaceAll("__VERSION__", version).replaceAll("process.env.NODE_ENV", '"production"'), map: null }
+      : null,
+};
 
 // The entry file keeps the repository name (HACS requirement). Lazily loaded parts
 // (ECharts, chart types, editor) become separate files with a content hash, so a
@@ -26,7 +34,7 @@ export default {
   },
   plugins: [
     resolve(),
-    injectVersion,
+    replaceConstants,
     typescript({ tsconfig: "./tsconfig.json", include: ["src/**/*.ts"] }),
     terser({ format: { comments: /^!/ } }),
   ],

@@ -1,31 +1,84 @@
 import { LitElement, css, html, nothing } from "lit";
-import { normalizeConfig, type GraphwerkConfig } from "./config";
+import { ConfigError, normalizeConfig, type GraphwerkConfig, type SeriesConfig } from "./config";
 import type { ECharts } from "./chart/engine";
+import { buildOption, DEFAULT_PALETTE, valueAt, type SeriesInput, type Theme } from "./chart/build";
+import { parseDuration } from "./data/duration";
+import { appendLive, loadSeries } from "./data/series";
+import { computeWindow } from "./data/span";
+import { toNumber, type HassEntity, type HassLike, type Point } from "./data/types";
 
 const VERSION = "__VERSION__";
+const RENDER_THROTTLE_MS = 1000;
+const TICK_MS = 60_000;
+const DEFAULT_RELOAD = "10min";
 
-// Minimal subset of the Home Assistant frontend object we use.
-interface HomeAssistant {
-  states: Record<string, { state: string; attributes: Record<string, unknown> }>;
+interface HomeAssistant extends HassLike {
+  locale?: { language?: string };
+  language?: string;
+  themes?: { darkMode?: boolean };
 }
 
 export class GraphwerkCard extends LitElement {
   static properties = {
-    hass: { attribute: false },
     _config: { state: true },
+    _error: { state: true },
+    _loading: { state: true },
   };
 
-  hass?: HomeAssistant;
+  private _hass?: HomeAssistant;
   private _config?: GraphwerkConfig;
+  private _error?: string;
+  private _loading = false;
+  private _points: Point[][] = [];
   private _chart?: ECharts;
   private _resize?: ResizeObserver;
+  private _visibility?: IntersectionObserver;
+  private _visible = false;
+  private _dirty = false;
+  private _renderTimer?: number;
+  private _tick?: number;
+  private _lastReload = 0;
+  private _loadToken = 0;
 
   static getStubConfig(): Record<string, unknown> {
-    return { graph_span: "24h", series: [{ entity: "sun.sun", attribute: "elevation" }] };
+    return { graph_span: "24h", header: { show: true, title: "Sonne", show_states: true }, series: [{ entity: "sun.sun", attribute: "elevation", name: "Sonnenhöhe", unit: "°", type: "area" }] };
   }
 
   setConfig(config: unknown): void {
-    this._config = normalizeConfig(config);
+    try {
+      this._config = normalizeConfig(config);
+      this._error = undefined;
+    } catch (e) {
+      if (e instanceof ConfigError) throw e;
+      throw new ConfigError(String(e));
+    }
+    this._points = [];
+    if (this._hass) void this._reload();
+  }
+
+  set hass(hass: HomeAssistant) {
+    const old = this._hass;
+    this._hass = hass;
+    if (!this._config) return;
+    if (!old) {
+      void this._reload();
+      return;
+    }
+    // Only react when one of our own entities changed: Home Assistant sets hass on every state change in the house.
+    let changed = false;
+    this._config.series.forEach((s, i) => {
+      if (hass.states[s.entity] === old.states[s.entity]) return;
+      changed = true;
+      if (this._points[i]) this._points[i] = appendLive(this._points[i], hass, s);
+    });
+    if (changed) {
+      this.requestUpdate(); // header states
+      this._scheduleChart();
+    }
+  }
+
+  get hass(): HomeAssistant | undefined {
+    return this._hass;
   }
 
   getCardSize(): number {
@@ -36,48 +89,179 @@ export class GraphwerkCard extends LitElement {
     return { rows: 4, columns: 12, min_rows: 3, min_columns: 6 };
   }
 
-  protected render() {
-    if (!this._config) return nothing;
-    const title = this._config.header?.show === false ? undefined : this._config.header?.title;
-    return html`<ha-card>
-      ${title ? html`<h1 class="title">${title}</h1>` : nothing}
-      <div class="chart"></div>
-    </ha-card>`;
-  }
-
-  protected firstUpdated(): void {
-    void this._initChart();
-  }
-
-  private async _initChart(): Promise<void> {
-    const el = this.renderRoot.querySelector<HTMLElement>(".chart");
-    if (!el) return;
-    // ECharts is only downloaded once a card is actually rendered.
-    const { createChart } = await import("./chart/engine");
-    // The card may have been removed or initialised again while the chunk was loading.
-    if (!this.isConnected || this._chart) return;
-    this._chart = createChart(el);
-    this._chart.setOption({
-      grid: { left: 40, right: 16, top: 16, bottom: 28 },
-      xAxis: { type: "time" },
-      yAxis: { type: "value" },
-      series: [],
-    });
-    this._resize = new ResizeObserver(() => this._chart?.resize());
-    this._resize.observe(el);
+  connectedCallback(): void {
+    super.connectedCallback();
+    this._tick = window.setInterval(() => this._onTick(), TICK_MS);
+    if (this.hasUpdated) this._observe();
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
+    window.clearInterval(this._tick);
+    window.clearTimeout(this._renderTimer);
     this._resize?.disconnect();
+    this._visibility?.disconnect();
     this._chart?.dispose();
     this._chart = undefined;
   }
 
-  connectedCallback(): void {
-    super.connectedCallback();
-    // Re-create the chart after the card was moved in the DOM (e.g. view switch).
-    if (this.hasUpdated && !this._chart) void this._initChart();
+  protected firstUpdated(): void {
+    this._observe();
+  }
+
+  private _observe(): void {
+    const el = this.renderRoot.querySelector<HTMLElement>(".chart");
+    if (!el) return;
+    this._visibility?.disconnect();
+    // Charts outside the screen (other view, collapsed section) are not drawn at all.
+    this._visibility = new IntersectionObserver((entries) => {
+      this._visible = entries.some((e) => e.isIntersecting);
+      if (this._visible && (this._dirty || !this._chart)) this._scheduleChart(true);
+    });
+    this._visibility.observe(el);
+    this._resize?.disconnect();
+    this._resize = new ResizeObserver(() => this._chart?.resize());
+    this._resize.observe(el);
+  }
+
+  private _onTick(): void {
+    if (!this._config) return;
+    const every = parseDuration(this._config.update_interval ?? DEFAULT_RELOAD) ?? 600_000;
+    if (Date.now() - this._lastReload >= every) void this._reload();
+    else this._scheduleChart(); // moves the time window and the "now" line
+  }
+
+  private async _reload(): Promise<void> {
+    const hass = this._hass;
+    const config = this._config;
+    if (!hass || !config) return;
+    const token = ++this._loadToken;
+    this._lastReload = Date.now();
+    this._loading = this._points.length === 0;
+    const [start, end] = computeWindow(config.graph_span, config.span);
+    try {
+      const points = await Promise.all(config.series.map((s) => loadSeries(hass, s, start, end)));
+      if (token !== this._loadToken) return; // a newer config or reload won
+      this._points = points.map((p, i) => appendLive(p, this._hass ?? hass, config.series[i]));
+      this._error = undefined;
+      this.requestUpdate(); // header values of attribute series
+    } catch (e) {
+      if (token !== this._loadToken) return;
+      this._error = `Daten konnten nicht geladen werden: ${(e as { message?: string })?.message ?? e}`;
+    }
+    this._loading = false;
+    this._scheduleChart(true);
+  }
+
+  private _scheduleChart(immediate = false): void {
+    if (!this._visible) {
+      this._dirty = true;
+      return;
+    }
+    if (this._renderTimer !== undefined) {
+      if (!immediate) return;
+      window.clearTimeout(this._renderTimer);
+    }
+    this._renderTimer = window.setTimeout(
+      () => {
+        this._renderTimer = undefined;
+        void this._drawChart();
+      },
+      immediate ? 0 : RENDER_THROTTLE_MS,
+    );
+  }
+
+  private async _drawChart(): Promise<void> {
+    const config = this._config;
+    const hass = this._hass;
+    const el = this.renderRoot.querySelector<HTMLElement>(".chart");
+    if (!config || !hass || !el || this._points.length !== config.series.length) return;
+    if (!this._chart) {
+      // ECharts is only downloaded once a chart is actually visible.
+      const { createChart } = await import("./chart/engine");
+      if (!this.isConnected || this._chart) return;
+      this._chart = createChart(el);
+    }
+    this._dirty = false;
+    const now = Date.now();
+    const [start, end] = computeWindow(config.graph_span, config.span, now);
+    const inputs: SeriesInput[] = config.series.map((s, i) => ({
+      cfg: s,
+      name: this._seriesName(s),
+      unit: this._seriesUnit(s),
+      points: this._points[i].filter((p) => p[0] >= start - 86_400_000 && p[0] <= end + 86_400_000),
+    }));
+    const option = buildOption(config, inputs, { start, end, now, theme: this._theme(), locale: this._locale() });
+    this._chart.setOption(option, { notMerge: true, lazyUpdate: true });
+  }
+
+  private _entity(s: SeriesConfig): HassEntity | undefined {
+    return this._hass?.states[s.entity];
+  }
+
+  private _seriesName(s: SeriesConfig): string {
+    const friendly = this._entity(s)?.attributes.friendly_name;
+    return s.name ?? (typeof friendly === "string" ? friendly : s.entity);
+  }
+
+  private _seriesUnit(s: SeriesConfig): string {
+    if (s.unit !== undefined) return s.unit;
+    const unit = this._entity(s)?.attributes.unit_of_measurement;
+    return !s.attribute && typeof unit === "string" ? unit : "";
+  }
+
+  private _locale(): string {
+    return this._hass?.locale?.language ?? this._hass?.language ?? navigator.language;
+  }
+
+  private _theme(): Theme {
+    // Canvas cannot read CSS variables, so the theme colours are resolved here.
+    const style = getComputedStyle(this);
+    const v = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
+    return {
+      text: v("--primary-text-color", "#212121"),
+      secondaryText: v("--secondary-text-color", "#727272"),
+      divider: v("--divider-color", "rgba(127,127,127,.25)"),
+      background: v("--card-background-color", v("--ha-card-background", "#fff")),
+      palette: DEFAULT_PALETTE,
+    };
+  }
+
+  private _headerStates() {
+    const config = this._config!;
+    if (!config.header?.show_states) return nothing;
+    const shown = config.series
+      .map((s, i) => ({ s, i }))
+      .filter(({ s }) => s.show?.in_header !== false);
+    return html`<div class="states">
+      ${shown.map(({ s, i }) => {
+        const entity = this._entity(s);
+        // Series from an attribute list (prices, forecasts) show the value that is valid right now.
+        const value = s.data_path
+          ? valueAt(this._points[i] ?? [], Date.now())
+          : toNumber(s.attribute ? entity?.attributes[s.attribute] : entity?.state);
+        const shownValue = value === null ? "–" : value.toLocaleString(this._locale(), { maximumFractionDigits: s.float_precision ?? 1 });
+        const color = config.header?.colorize_states ? (s.color ?? DEFAULT_PALETTE[i % DEFAULT_PALETTE.length]) : undefined;
+        return html`<div class="state">
+          <span class="value" style=${color ? `color:${color}` : ""}>${shownValue}<small>${this._seriesUnit(s)}</small></span>
+          ${s.show?.name_in_header === false ? nothing : html`<span class="name">${this._seriesName(s)}</span>`}
+        </div>`;
+      })}
+    </div>`;
+  }
+
+  protected render() {
+    if (!this._config) return nothing;
+    const header = this._config.header;
+    const showHeader = header?.show !== false && (header?.title || header?.show_states);
+    const height = this._config.height;
+    return html`<ha-card>
+      ${showHeader
+        ? html`<div class="header">${header?.title ? html`<h1 class="title">${header.title}</h1>` : nothing}${this._headerStates()}</div>`
+        : nothing}
+      ${this._error ? html`<div class="error">${this._error}</div>` : nothing}
+      <div class="chart ${this._loading ? "loading" : ""}" style=${height ? `height:${height}px;flex:none` : ""}></div>
+    </ha-card>`;
   }
 
   static styles = css`
@@ -85,18 +269,72 @@ export class GraphwerkCard extends LitElement {
       height: 100%;
       display: flex;
       flex-direction: column;
-      padding: 12px 12px 4px;
+      padding: 12px 12px 8px;
       box-sizing: border-box;
+      overflow: hidden;
+    }
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 4px 16px;
+      margin: 0 4px 8px;
     }
     .title {
-      margin: 0 4px 8px;
-      font-size: 1.1rem;
+      margin: 0;
+      font-size: 1.05rem;
       font-weight: 500;
+      line-height: 1.4;
       color: var(--primary-text-color);
+    }
+    .states {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 16px;
+    }
+    .state {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.2;
+    }
+    .value {
+      font-size: 1.4rem;
+      font-weight: 600;
+      color: var(--primary-text-color);
+    }
+    .value small {
+      font-size: 0.8rem;
+      font-weight: 400;
+      margin-left: 2px;
+      color: var(--secondary-text-color);
+    }
+    .name {
+      font-size: 0.8rem;
+      color: var(--secondary-text-color);
     }
     .chart {
       flex: 1;
-      min-height: 180px;
+      min-height: 160px;
+    }
+    .chart.loading {
+      border-radius: 8px;
+      background: linear-gradient(90deg, transparent, var(--divider-color, rgba(127, 127, 127, 0.15)), transparent);
+      background-size: 200% 100%;
+      animation: shimmer 1.4s infinite linear;
+    }
+    @keyframes shimmer {
+      from {
+        background-position: 200% 0;
+      }
+      to {
+        background-position: -200% 0;
+      }
+    }
+    .error {
+      margin: 0 4px 8px;
+      color: var(--error-color, #db4437);
+      font-size: 0.9rem;
     }
   `;
 }
@@ -112,5 +350,5 @@ if (!customElements.get("graphwerk-card")) {
     preview: true,
     documentationURL: "https://github.com/PXLJAKE/graphwerk-card",
   });
-  console.info(`%c GRAPHWERK %c ${VERSION} `, "background:#3b6df0;color:#fff;border-radius:3px 0 0 3px", "background:#e8edfb;color:#3b6df0;border-radius:0 3px 3px 0");
+  console.info(`%c GRAPHWERK %c ${VERSION} `, "background:#3b82f6;color:#fff;border-radius:3px 0 0 3px", "background:#e8effd;color:#3b82f6;border-radius:0 3px 3px 0");
 }
