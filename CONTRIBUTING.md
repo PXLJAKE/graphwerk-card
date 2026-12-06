@@ -27,7 +27,8 @@ Copy `dist/*.js` to `config/www/graphwerk/` in a test Home Assistant and add
    "Unreleased" entries in `CHANGELOG.md` under the new version.
 2. After merging, `.github/workflows/release.yml` creates the tag `vX.Y.Z` and the GitHub release
    with all files from `dist/`. Versions with a hyphen (`0.1.0-beta.1`) become pre-releases.
-3. The HACS validation runs automatically after the release.
+3. The HACS validation runs automatically after a stable release. HACS ignores pre-releases, so a
+   repository whose only release is a pre-release cannot be added to HACS yet.
 
 ## Code rules
 

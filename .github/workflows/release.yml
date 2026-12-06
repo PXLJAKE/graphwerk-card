@@ -60,6 +60,7 @@ jobs:
         run: npm ci && npm run check
 
       - name: Create release
+        id: create
         if: steps.version.outputs.skip != 'true' && steps.exists.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -67,11 +68,14 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           args=("$TAG" dist/*.js --target "$GITHUB_SHA" --title "$TAG" --generate-notes)
-          case "$VERSION" in *-*) args+=(--prerelease) ;; esac
+          stable=true
+          case "$VERSION" in *-*) args+=(--prerelease); stable=false ;; esac
           gh release create "${args[@]}"
+          echo "stable=$stable" >> "$GITHUB_OUTPUT"
 
+      # HACS ignores pre-releases and would check main (no dist/ there), so only stable releases are validated.
       - name: Start HACS validation
-        if: steps.version.outputs.skip != 'true' && steps.exists.outputs.skip != 'true'
+        if: steps.create.outputs.stable == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run hacs.yml --ref main
