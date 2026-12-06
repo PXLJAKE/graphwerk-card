@@ -3,6 +3,7 @@ import { DataCache } from "./cache";
 import { parseDuration } from "./duration";
 import { groupPoints, type GroupByConfig } from "./group";
 import { fetchHistory } from "./history";
+import { compileGenerator, compileTransform } from "./script";
 import { fetchStatistics, type StatisticsConfig } from "./statistics";
 import { toNumber, type HassLike, type Point } from "./types";
 
@@ -16,12 +17,23 @@ export interface SeriesDataConfig {
   /** Shifts this series in time, e.g. "-1d" to compare with yesterday. */
   offset?: string;
   invert?: boolean;
+  /** Expert: JavaScript returning [[time, value], …] (apexcharts-card compatible). */
+  data_generator?: string;
+  /** Expert: JavaScript converting each raw value `x` to a number (apexcharts-card compatible). */
+  transform?: string;
 }
 
 const cache = new DataCache<Point[]>();
 const MINUTE = 60_000;
 
+async function generate(hass: HassLike, cfg: SeriesDataConfig, start: number, end: number): Promise<Point[]> {
+  const result = await compileGenerator(cfg.data_generator!)(hass.states[cfg.entity], new Date(start), new Date(end), hass);
+  if (!Array.isArray(result)) throw new Error("data_generator muss eine Liste [[Zeit, Wert], …] zurückgeben.");
+  return pointsFromAttribute({ state: "", attributes: { list: result } }, { attribute: "list" });
+}
+
 function source(hass: HassLike, cfg: SeriesDataConfig, start: number, end: number): Promise<Point[]> {
+  if (cfg.data_generator) return generate(hass, cfg, start, end);
   if (cfg.data_path) return Promise.resolve(pointsFromAttribute(hass.states[cfg.entity], cfg.data_path));
   // Round to the minute so cards rendered a few seconds apart share the request.
   const s = Math.floor(start / MINUTE) * MINUTE;
@@ -31,8 +43,14 @@ function source(hass: HassLike, cfg: SeriesDataConfig, start: number, end: numbe
     const key = `stat|${cfg.entity}|${st.type}|${st.period}|${st.align}|${s}|${e}`;
     return cache.get(key, () => fetchStatistics(hass, cfg.entity, s, e, st));
   }
-  const key = `hist|${cfg.entity}|${cfg.attribute ?? ""}|${s}|${e}`;
-  return cache.get(key, () => fetchHistory(hass, cfg.entity, s, e, cfg.attribute));
+  const key = `hist|${cfg.entity}|${cfg.attribute ?? ""}|${cfg.transform ?? ""}|${s}|${e}`;
+  const transform = cfg.transform ? transformer(hass, cfg.transform) : undefined;
+  return cache.get(key, () => fetchHistory(hass, cfg.entity, s, e, cfg.attribute, transform));
+}
+
+function transformer(hass: HassLike, code: string) {
+  const fn = compileTransform(code);
+  return (raw: unknown, row: unknown) => toNumber(fn(raw, hass, row));
 }
 
 /** Loads, groups and shifts the data of one series for the window [start, end]. */
@@ -50,13 +68,14 @@ export async function loadSeries(hass: HassLike, cfg: SeriesDataConfig, start: n
  * stays live without reloading history. Returns the same array when nothing changed.
  */
 export function appendLive(points: Point[], hass: HassLike, cfg: SeriesDataConfig): Point[] {
-  if (cfg.data_path || cfg.statistics || cfg.offset || (cfg.group_by?.func && cfg.group_by.func !== "raw")) return points;
+  if (cfg.data_path || cfg.data_generator || cfg.statistics || cfg.offset || (cfg.group_by?.func && cfg.group_by.func !== "raw")) return points;
   const entity = hass.states[cfg.entity];
   if (!entity?.last_updated) return points;
   const time = Date.parse(entity.last_updated);
   const last = points[points.length - 1];
   if (Number.isNaN(time) || (last && last[0] >= time)) return points;
-  let value = toNumber(cfg.attribute ? entity.attributes[cfg.attribute] : entity.state);
+  const raw = cfg.attribute ? entity.attributes[cfg.attribute] : entity.state;
+  let value = cfg.transform ? transformer(hass, cfg.transform)(raw, entity) : toNumber(raw);
   if (cfg.invert && value !== null) value = -value;
   if (cfg.attribute && last && last[1] === value) return points;
   return [...points, [time, value]];

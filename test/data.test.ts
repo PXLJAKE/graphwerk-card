@@ -139,7 +139,7 @@ describe("groupPoints", () => {
   ];
 
   it("averages per hour and keeps gaps", () => {
-    expect(groupPoints(points, start, start + 3 * H, { func: "avg", duration: "1h" })).toEqual([
+    expect(groupPoints(points, start, start + 3 * H, { func: "avg", duration: "1h", fill: "null" })).toEqual([
       [start, 2],
       [start + H, null],
       [start + 2 * H, 10],

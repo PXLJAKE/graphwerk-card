@@ -211,7 +211,7 @@ export class GraphwerkCard extends LitElement {
   }
 
   private _locale(): string {
-    return this._hass?.locale?.language ?? this._hass?.language ?? navigator.language;
+    return this._config?.locale ?? this._hass?.locale?.language ?? this._hass?.language ?? navigator.language;
   }
 
   private _theme(): Theme {
@@ -237,11 +237,12 @@ export class GraphwerkCard extends LitElement {
       ${shown.map(({ s, i }) => {
         const entity = this._entity(s);
         // Series from an attribute list (prices, forecasts) show the value that is valid right now.
-        const value = s.data_path
+        const value = s.data_path || s.data_generator
           ? valueAt(this._points[i] ?? [], Date.now())
           : toNumber(s.attribute ? entity?.attributes[s.attribute] : entity?.state);
         const shownValue = value === null ? "–" : value.toLocaleString(this._locale(), { maximumFractionDigits: s.float_precision ?? 1 });
-        const color = config.header?.colorize_states ? (s.color ?? DEFAULT_PALETTE[i % DEFAULT_PALETTE.length]) : undefined;
+        const palette = config.color_list?.length ? config.color_list : DEFAULT_PALETTE;
+        const color = config.header?.colorize_states ? (s.color ?? palette[i % palette.length]) : undefined;
         return html`<div class="state">
           <span class="value" style=${color ? `color:${color}` : ""}>${shownValue}<small>${this._seriesUnit(s)}</small></span>
           ${s.show?.name_in_header === false ? nothing : html`<span class="name">${this._seriesName(s)}</span>`}

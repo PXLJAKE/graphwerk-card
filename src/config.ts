@@ -2,6 +2,7 @@
  * Card configuration. The schema is a superset of the apexcharts-card format,
  * so existing apexcharts-card YAML keeps working after changing the card type.
  */
+import { translateApex, type ReportItem } from "./apex/translate";
 import type { SeriesDataConfig } from "./data/series";
 import type { SpanConfig } from "./data/span";
 
@@ -17,7 +18,14 @@ export interface SeriesShowConfig {
   name_in_header?: boolean;
 }
 
+export interface ColorThreshold {
+  value: number;
+  color: string;
+}
+
 export interface SeriesConfig extends SeriesDataConfig {
+  /** Colour changes when the value reaches a threshold (e.g. green below 20 ct, red above 35 ct). */
+  color_threshold?: ColorThreshold[];
   name?: string;
   color?: string;
   unit?: string;
@@ -55,7 +63,14 @@ export interface GraphwerkConfig {
   /** Refresh interval for the full history; live states arrive in between anyway. */
   update_interval?: string;
   height?: number;
+  legend?: { show?: boolean };
+  /** Language for numbers and dates; default: the Home Assistant language. */
+  locale?: string;
+  /** Default colours in order, used for series without their own colour. */
+  color_list?: string[];
   series: SeriesConfig[];
+  /** Notes on how apexcharts-card options were taken over (not part of the YAML). */
+  readonly _report?: ReportItem[];
 }
 
 export class ConfigError extends Error {}
@@ -65,7 +80,7 @@ export function normalizeConfig(raw: unknown): GraphwerkConfig {
   if (!raw || typeof raw !== "object") {
     throw new ConfigError("Die Konfiguration fehlt oder ist kein Objekt.");
   }
-  const cfg = raw as Record<string, unknown>;
+  const { config: cfg, report } = translateApex(raw as Record<string, unknown>);
   const series = cfg.series;
   if (!Array.isArray(series) || series.length === 0) {
     throw new ConfigError("Bitte mindestens eine Reihe unter `series` mit einer `entity` angeben.");
@@ -77,11 +92,18 @@ export function normalizeConfig(raw: unknown): GraphwerkConfig {
     }
     const merged = { ...defaults, ...(s as SeriesConfig) };
     if (defaults.show || (s as SeriesConfig).show) merged.show = { ...defaults.show, ...(s as SeriesConfig).show };
+    // apexcharts-card had color_threshold under experimental; it is a normal option here.
+    if (Array.isArray(merged.color_threshold)) {
+      merged.color_threshold = merged.color_threshold
+        .filter((t) => t && typeof t.value === "number" && typeof t.color === "string")
+        .sort((a, b) => a.value - b.value);
+    }
     return merged;
   });
   return {
     ...(cfg as unknown as GraphwerkConfig),
     graph_span: typeof cfg.graph_span === "string" ? cfg.graph_span : "24h",
     series: normalized,
+    _report: report,
   };
 }

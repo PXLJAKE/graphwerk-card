@@ -31,4 +31,25 @@ export default [
       { entity: "sensor.battery_soc", yaxis_id: "pct", curve: "smooth", extend_to: "now", color: "#10b981" },
     ],
   },
+
+  {
+    // Unchanged apexcharts-card YAML (only the import report differs).
+    type: "custom:apexcharts-card",
+    header: { show: true, title: "Apex-Konfiguration mit Schwellwerten", show_states: true },
+    graph_span: "24h",
+    span: { start: "day" },
+    now: { show: true },
+    experimental: { color_threshold: true },
+    apex_config: { chart: { height: "200px" }, legend: { show: false } },
+    series: [
+      {
+        entity: "sensor.electricity_price",
+        type: "column",
+        unit: "ct/kWh",
+        color: "#10b981",
+        color_threshold: [{ value: 25, color: "#f59e0b" }, { value: 30, color: "#ef4444" }],
+        data_generator: "return entity.attributes.today.map((p) => [new Date(p.startsAt).getTime(), p.total * 100]);",
+      },
+    ],
+  },
 ];
