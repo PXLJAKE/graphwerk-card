@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <title>Graphwerk preview</title>
+    <style>
+      body { margin: 0; padding: 24px; font-family: Roboto, system-ui, sans-serif; background: var(--bg); display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 16px; }
+      body.light { --bg: #f5f6f8; --primary-text-color: #1f2328; --secondary-text-color: #6b7280; --divider-color: rgba(0,0,0,.12); --card-background-color: #fff; }
+      body.dark { --bg: #111318; --primary-text-color: #e6e8eb; --secondary-text-color: #9aa1ab; --divider-color: rgba(255,255,255,.12); --card-background-color: #1c1f26; }
+      ha-card { display: block; background: var(--card-background-color); border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); height: 320px; }
+    </style>
+  </head>
+  <body class="light">
+    <script type="module">
+      import "../dist/graphwerk-card.js";
+      import { hass } from "./fake-hass.js";
+      const params = new URLSearchParams(location.search);
+      if (params.get("theme") === "dark") document.body.className = "dark";
+      customElements.define("ha-card", class extends HTMLElement {});
+      const cards = (await import(params.get("cards") ?? "./cards.js")).default;
+      for (const config of cards) {
+        const el = document.createElement("graphwerk-card");
+        el.setConfig(config);
+        el.hass = hass;
+        document.body.appendChild(el);
+      }
+    </script>
+  </body>
+</html>
