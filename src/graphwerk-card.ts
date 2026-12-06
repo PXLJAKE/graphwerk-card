@@ -39,6 +39,7 @@ export class GraphwerkCard extends LitElement {
   private _tick?: number;
   private _lastReload = 0;
   private _loadToken = 0;
+  private _pieLoaded = false;
 
   static getStubConfig(): Record<string, unknown> {
     return { graph_span: "24h", header: { show: true, title: "Sonne", show_states: true }, series: [{ entity: "sun.sun", attribute: "elevation", name: "Sonnenhöhe", unit: "°", type: "area" }] };
@@ -176,6 +177,15 @@ export class GraphwerkCard extends LitElement {
     const hass = this._hass;
     const el = this.renderRoot.querySelector<HTMLElement>(".chart");
     if (!config || !hass || !el || this._points.length !== config.series.length) return;
+    // Optional chart types must be registered before the chart instance is created,
+    // otherwise ECharts does not run their layout. A chart created without them is rebuilt.
+    const needsPie = config.chart_type === "pie" || config.chart_type === "donut";
+    if (needsPie && !this._pieLoaded) {
+      await import("./chart/pie-module");
+      this._pieLoaded = true;
+      this._chart?.dispose();
+      this._chart = undefined;
+    }
     if (!this._chart) {
       // ECharts is only downloaded once a chart is actually visible.
       const { createChart } = await import("./chart/engine");

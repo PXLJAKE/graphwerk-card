@@ -103,3 +103,41 @@ describe("valueAt", () => {
     expect(valueAt(pts, 99)).toBe(3);
   });
 });
+
+describe("chart types and styles", () => {
+  it("draws a donut from the current values", () => {
+    const cfg = normalizeConfig({ type: "x", chart_type: "donut", series: [{ entity: "a" }] });
+    const o = buildOption(cfg, [input({ name: "PV" }, [[H, 3], [20 * H, 9]]), input({ name: "Netz" }, [[H, -2]])], ctx);
+    const pie = (o.series as Array<{ type: string; radius: unknown; data: Array<{ name: string; value: number }> }>)[0];
+    expect(pie.type).toBe("pie");
+    expect(pie.radius).toEqual(["52%", "80%"]);
+    expect(pie.data.map((d) => [d.name, d.value])).toEqual([["PV", 3], ["Netz", 0]]);
+  });
+
+  it("mirrors the second series below the zero line", () => {
+    const cfg = normalizeConfig({ type: "x", chart_type: "mirror", series: [{ entity: "a" }] });
+    const o = buildOption(cfg, [input({ type: "column" }, [[H, 2]]), input({ type: "column" }, [[H, 3]])], ctx);
+    expect(seriesOf(o).map((s) => s.data[0][1])).toEqual([2, -3]);
+    const y = (o.yAxis as Array<{ axisLabel: { formatter: (v: number) => string } }>)[0];
+    expect(y.axisLabel.formatter(-3)).toBe("3");
+  });
+
+  it("respects side for mirror charts", () => {
+    const cfg = normalizeConfig({ type: "x", chart_type: "mirror", series: [{ entity: "a" }] });
+    const o = buildOption(cfg, [input({ side: "bottom" }, [[H, 2]]), input({ side: "top" }, [[H, -3]])], ctx);
+    expect(seriesOf(o).map((s) => s.data[0][1])).toEqual([-2, 3]);
+  });
+
+  it("applies the energy style", () => {
+    const cfg = normalizeConfig({ type: "x", style: "energy", series: [{ entity: "a" }] });
+    const s = seriesOf(buildOption(cfg, [input({})], ctx))[0];
+    expect(s.color).toBe("#fbbf24");
+    expect(s.smooth).toBeTruthy();
+  });
+
+  it("minimal style hides the grid", () => {
+    const cfg = normalizeConfig({ type: "x", style: "minimal", series: [{ entity: "a" }] });
+    const y = (buildOption(cfg, [input({})], ctx).yAxis as Array<{ splitLine: { show: boolean } }>)[0];
+    expect(y.splitLine.show).toBe(false);
+  });
+});

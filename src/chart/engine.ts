@@ -1,13 +1,19 @@
 /**
- * ECharts core, loaded lazily as its own chunk. Only the modules registered here
- * end up in the bundle (tree-shaking); further chart types get their own chunks later.
+ * ECharts core, loaded lazily. Modules are imported by their own path instead of the
+ * "echarts/charts" barrel, so the bundler can keep optional chart types (pie, …) in separate
+ * files that are only downloaded when a card needs them.
  */
 import { use, init, type ECharts } from "echarts/core";
-import { LineChart, BarChart } from "echarts/charts";
-import { GridComponent, TooltipComponent, LegendComponent, MarkLineComponent, VisualMapPiecewiseComponent } from "echarts/components";
-import { CanvasRenderer } from "echarts/renderers";
+import "echarts/lib/chart/line.js";
+import "echarts/lib/chart/bar.js";
+import "echarts/lib/component/grid.js";
+import "echarts/lib/component/tooltip.js";
+import "echarts/lib/component/legend.js";
+import "echarts/lib/component/markLine.js";
+import "echarts/lib/component/visualMapPiecewise.js";
+import { install as installCanvasRenderer } from "echarts/lib/renderer/installCanvasRenderer.js";
 
-use([LineChart, BarChart, GridComponent, TooltipComponent, LegendComponent, MarkLineComponent, VisualMapPiecewiseComponent, CanvasRenderer]);
+use([installCanvasRenderer]);
 
 export type { ECharts };
 

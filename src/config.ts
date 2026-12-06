@@ -39,7 +39,12 @@ export interface SeriesConfig extends SeriesDataConfig {
   float_precision?: number;
   yaxis_id?: string;
   show?: SeriesShowConfig;
+  /** Only for chart_type "mirror": draw this series above or below the zero line. */
+  side?: "top" | "bottom";
 }
+
+export type ChartType = "line" | "pie" | "donut" | "mirror";
+export type StyleName = "modern" | "minimal" | "energy";
 
 export interface YAxisConfig {
   id?: string;
@@ -57,6 +62,10 @@ export interface GraphwerkConfig {
   graph_span: string;
   span?: SpanConfig;
   now?: { show?: boolean; color?: string; label?: string };
+  /** line (default; series can be line, area or column), pie, donut or mirror (e.g. import above, export below). */
+  chart_type?: ChartType;
+  /** Look of the chart: modern (default), minimal or energy. */
+  style?: StyleName;
   stacked?: boolean;
   yaxis?: YAxisConfig[];
   all_series_config?: Partial<SeriesConfig>;
