@@ -10,6 +10,8 @@ import "echarts/lib/component/grid.js";
 import "echarts/lib/component/tooltip.js";
 import "echarts/lib/component/legend.js";
 import "echarts/lib/component/markLine.js";
+import "echarts/lib/component/markPoint.js";
+import "echarts/lib/component/dataZoomInside.js";
 import "echarts/lib/component/visualMapPiecewise.js";
 import { install as installCanvasRenderer } from "echarts/lib/renderer/installCanvasRenderer.js";
 

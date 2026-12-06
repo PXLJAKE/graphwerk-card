@@ -43,3 +43,16 @@ export const STYLES: Record<StyleName, StylePreset> = {
 export function stylePreset(name: StyleName | undefined): StylePreset {
   return STYLES[name ?? "modern"] ?? STYLES.modern;
 }
+
+/** Ready-made colour sets, independent of the style. */
+export const PALETTES: Record<string, string[]> = {
+  modern: STYLES.modern.palette,
+  energy: STYLES.energy.palette,
+  muted: STYLES.minimal.palette,
+  ocean: ["#0ea5e9", "#14b8a6", "#6366f1", "#22d3ee", "#3b82f6", "#34d399", "#818cf8", "#0f766e"],
+  sunset: ["#f97316", "#ef4444", "#eab308", "#ec4899", "#a855f7", "#fb7185", "#f59e0b", "#be123c"],
+  forest: ["#16a34a", "#84cc16", "#0d9488", "#ca8a04", "#65a30d", "#059669", "#a16207", "#4d7c0f"],
+  pastel: ["#93c5fd", "#fcd34d", "#86efac", "#fca5a5", "#c4b5fd", "#67e8f9", "#f9a8d4", "#bef264"],
+  // Okabe-Ito: stays distinguishable with the common forms of colour blindness.
+  accessible: ["#0072b2", "#e69f00", "#009e73", "#d55e00", "#cc79a7", "#56b4e9", "#f0e442", "#000000"],
+};

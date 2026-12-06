@@ -185,6 +185,8 @@ describe("loadSeries", () => {
     });
     const points = await loadSeries(h, { entity: "sensor.p", offset: "-1d", invert: true }, 10 * 24 * H, 11 * 24 * H);
     expect(points).toEqual([[10 * 24 * H, -5]]);
+    // "-1d" must request the day before (yesterday drawn on top of today).
+    expect(Date.parse((h.callWS as unknown as { mock: { calls: Array<[{ start_time: string }]> } }).mock.calls[0][0].start_time)).toBe(9 * 24 * H);
   });
 
   it("reads future values from an attribute without calling the backend", async () => {

@@ -14,7 +14,7 @@ export interface SeriesDataConfig {
   statistics?: StatisticsConfig;
   data_path?: DataPathConfig;
   group_by?: GroupByConfig;
-  /** Shifts this series in time, e.g. "-1d" to compare with yesterday. */
+  /** Shows older data in the current window, e.g. "-1d" draws yesterday on top of today. */
   offset?: string;
   invert?: boolean;
   /** Expert: JavaScript returning [[time, value], …] (apexcharts-card compatible). */
@@ -56,8 +56,9 @@ function transformer(hass: HassLike, code: string) {
 /** Loads, groups and shifts the data of one series for the window [start, end]. */
 export async function loadSeries(hass: HassLike, cfg: SeriesDataConfig, start: number, end: number): Promise<Point[]> {
   const offset = parseDuration(cfg.offset) ?? 0;
-  let points = await source(hass, cfg, start - offset, end - offset);
-  if (offset) points = points.map(([t, v]) => [t + offset, v]);
+  // offset "-1d": load the day before and draw it on top of today.
+  let points = await source(hass, cfg, start + offset, end + offset);
+  if (offset) points = points.map(([t, v]) => [t - offset, v]);
   points = groupPoints(points, start, end, cfg.group_by);
   if (cfg.invert) points = points.map(([t, v]) => [t, v === null ? null : -v]);
   return points;

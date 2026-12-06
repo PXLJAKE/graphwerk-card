@@ -16,6 +16,10 @@ export interface SeriesShowConfig {
   in_chart?: boolean;
   hidden_by_default?: boolean;
   name_in_header?: boolean;
+  /** Marks the highest and lowest value in the chart: true (both), "min" or "max". */
+  extremas?: boolean | string;
+  /** Draws a thin line at the average of the visible values. */
+  average?: boolean;
 }
 
 export interface ColorThreshold {
@@ -33,6 +37,10 @@ export interface SeriesConfig extends SeriesDataConfig {
   curve?: Curve;
   stroke_width?: number;
   stroke_dash?: number;
+  /** solid (default), dashed or dotted. Simpler than stroke_dash. */
+  line_style?: "solid" | "dashed" | "dotted";
+  /** Also draws the same series from an earlier period, pale and dashed: "1d" = yesterday, "7d" = last week. */
+  compare?: string;
   opacity?: number;
   /** How far the last value is drawn: to the end of the window, until now, or not at all. */
   extend_to?: "end" | "now" | false;
@@ -56,6 +64,14 @@ export interface YAxisConfig {
   decimals?: number;
 }
 
+/** Horizontal line at a fixed value, e.g. a price limit or the frost point. */
+export interface LimitLine {
+  value: number;
+  label?: string;
+  color?: string;
+  yaxis_id?: string;
+}
+
 export interface GraphwerkConfig {
   type: string;
   header?: { show?: boolean; title?: string; show_states?: boolean; colorize_states?: boolean };
@@ -77,6 +93,12 @@ export interface GraphwerkConfig {
   locale?: string;
   /** Default colours in order, used for series without their own colour. */
   color_list?: string[];
+  /** Ready-made colour set: modern, energy, muted, ocean, sunset, forest, pastel, accessible. */
+  palette?: string;
+  /** Zoom with Ctrl + mouse wheel or two fingers, drag to move, double-click to reset. */
+  zoom?: boolean;
+  /** Horizontal limit lines. */
+  lines?: LimitLine[];
   series: SeriesConfig[];
   /** Notes on how apexcharts-card options were taken over (not part of the YAML). */
   readonly _report?: ReportItem[];
@@ -124,6 +146,13 @@ export function normalizeConfig(raw: unknown): GraphwerkConfig {
     ...(cfg as unknown as GraphwerkConfig),
     ...(now?.color ? { now: { ...now, color: normalizeColor(now.color) } } : {}),
     ...(Array.isArray(cfg.color_list) ? { color_list: cfg.color_list.map(normalizeColor) } : {}),
+    ...(Array.isArray(cfg.lines)
+      ? {
+          lines: (cfg.lines as LimitLine[])
+            .filter((l) => l && typeof l === "object" && Number.isFinite(Number(l.value)))
+            .map((l) => ({ ...l, value: Number(l.value), ...(l.color ? { color: normalizeColor(l.color) } : {}) })),
+        }
+      : {}),
     graph_span: typeof cfg.graph_span === "string" ? cfg.graph_span : "24h",
     series: normalized,
     _report: report,

@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), versions fol
 
 ## Unreleased
 
+- Zoom (`zoom: true`): Ctrl + mouse wheel or two fingers zoom, dragging moves, double-click resets. Plain scrolling keeps moving the dashboard.
+- Limit lines (`lines`): horizontal lines with a label, e.g. a price limit or the frost point.
+- Highest and lowest value in the chart (`show.extremas`, as in apexcharts-card) and an average line (`show.average`).
+- Comparison (`compare: 1d`): the same series from the previous day, week, 30 days or year, pale and dashed behind the current one.
+- Line style per series (`line_style: dashed | dotted`), also in the editor.
+- Colour palettes (`palette`): modern, energy, muted, ocean, sunset, forest, pastel and accessible (distinguishable with colour blindness).
+- All of the above can be set in the visual editor.
+- Fixed: a series `offset` of `-1d` now shows the day before, as in apexcharts-card (it loaded the day after).
+
 - Sudden jumps (e.g. a window is opened and the temperature drops) are drawn as a jump. Before, the line sloped slowly towards the jump because Home Assistant only stores values when they change.
 - Smooth lines no longer swing above or below the real values around jumps.
 

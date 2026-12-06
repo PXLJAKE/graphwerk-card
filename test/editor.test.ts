@@ -39,12 +39,12 @@ series:
   - entity: sensor.price
     type: column
     show:
-      extremas: true
+      datalabels: true
 `);
     expect(r.error).toBeUndefined();
     expect(r.config?.type).toBe("custom:graphwerk-card");
     expect(r.config?.height).toBe(220);
-    expect(r.report.map((i) => i.path)).toEqual(expect.arrayContaining(["update_delay", "series[0].show.extremas"]));
+    expect(r.report.map((i) => i.path)).toEqual(expect.arrayContaining(["update_delay", "series[0].show.datalabels"]));
   });
 
   it("explains invalid input", () => {

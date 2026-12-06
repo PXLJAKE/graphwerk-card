@@ -4,7 +4,7 @@
  */
 import type { GraphwerkConfig, SeriesConfig, YAxisConfig } from "../config";
 import type { Point } from "../data/types";
-import { stylePreset, STYLES } from "./styles";
+import { PALETTES, stylePreset, STYLES } from "./styles";
 
 export interface Theme {
   text: string;
@@ -19,6 +19,8 @@ export interface SeriesInput {
   name: string;
   unit: string;
   points: Point[];
+  /** Same series from an earlier period, already shifted into the current window. */
+  compare?: Point[];
 }
 
 export interface BuildContext {
@@ -27,6 +29,8 @@ export interface BuildContext {
   now: number;
   theme: Theme;
   locale: string;
+  /** Visible time range while the user has zoomed in. */
+  zoom?: [number, number];
 }
 
 // Calm, modern colours that work on light and dark themes.
@@ -120,7 +124,7 @@ export function mirrorSide(s: SeriesConfig, index: number): "top" | "bottom" {
 function buildPieOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx: BuildContext): Option {
   const { theme, locale } = ctx;
   const preset = stylePreset(config.style);
-  const palette = config.color_list?.length ? config.color_list : preset.palette;
+  const palette = config.color_list?.length ? config.color_list : (PALETTES[config.palette ?? ""] ?? preset.palette);
   const data = inputs
     .map((input, i) => ({ input, i }))
     .filter(({ input }) => input.cfg.show?.in_chart !== false)
@@ -187,7 +191,7 @@ export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx:
     return i < 0 ? 0 : i;
   };
 
-  const palette = config.color_list?.length ? config.color_list : config.style ? preset.palette : theme.palette;
+  const palette = config.color_list?.length ? config.color_list : (PALETTES[config.palette ?? ""] ?? (config.style ? preset.palette : theme.palette));
   const visualMaps: Option[] = [];
   const legendSelected: Record<string, boolean> = {};
   const legendData: string[] = [];
@@ -216,6 +220,8 @@ export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx:
     if (s.show?.in_legend !== false) legendData.push(input.name);
     if (s.show?.hidden_by_default) legendSelected[input.name] = false;
 
+    const dash = s.line_style === "dotted" ? [2, 4] : s.line_style === "dashed" ? [6, 5] : s.stroke_dash ? [s.stroke_dash, s.stroke_dash] : "solid";
+    const fmt = (v: number) => formatNumber(mirror ? Math.abs(v) : v, s.float_precision, locale);
     const common: Option = {
       name: input.name,
       data,
@@ -223,6 +229,36 @@ export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx:
       yAxisIndex: axisIndex(s.yaxis_id),
       ...(config.stacked ? { stack: `stack-${axisIndex(s.yaxis_id)}` } : {}),
     };
+    // Highest and lowest value as a dot with its number.
+    const ext = s.show?.extremas;
+    if (ext) {
+      const kinds = typeof ext === "string" ? (["min", "max"] as const).filter((k) => ext.includes(k)) : (["max", "min"] as const);
+      common.markPoint = {
+        symbol: "circle",
+        symbolSize: 7,
+        animation: false,
+        itemStyle: { color, borderColor: theme.background, borderWidth: 1.5 },
+        label: {
+          show: true,
+          color: theme.text,
+          fontSize: 11,
+          textBorderColor: theme.background,
+          textBorderWidth: 2,
+          formatter: (p: { value: number }) => fmt(p.value),
+        },
+        data: kinds.map((k) => ({ type: k, label: { position: k === "max" ? "top" : "bottom" } })),
+      };
+    }
+    if (s.show?.average) {
+      common.markLine = {
+        silent: true,
+        symbol: "none",
+        animation: false,
+        lineStyle: { color, type: [2, 3], width: 1, opacity: 0.8 },
+        label: { show: true, position: "insideEndTop", color: theme.secondaryText, fontSize: 11, formatter: (p: { value: number }) => `⌀ ${fmt(p.value)}` },
+        data: [{ type: "average" }],
+      };
+    }
 
     if (type === "column") {
       series.push({
@@ -250,7 +286,7 @@ export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx:
       step: s.curve === "stepline" ? "end" : false,
       sampling: "lttb",
       connectNulls: false,
-      lineStyle: { width: s.stroke_width ?? preset.lineWidth, type: s.stroke_dash ? [s.stroke_dash, s.stroke_dash] : "solid" },
+      lineStyle: { width: s.stroke_width ?? preset.lineWidth, type: dash },
       ...(type === "area"
         ? {
             areaStyle: {
@@ -269,20 +305,64 @@ export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx:
           }
         : {}),
     });
+    // The same series from an earlier period: pale and dashed behind the current one.
+    if (input.compare?.length) {
+      series.push({
+        name: `${input.name} ⟲`,
+        type: "line",
+        data: input.compare,
+        color,
+        yAxisIndex: axisIndex(s.yaxis_id),
+        showSymbol: false,
+        smooth: s.curve === "smooth" ? 0.4 : false,
+        smoothMonotone: "x",
+        step: s.curve === "stepline" ? "end" : false,
+        sampling: "lttb",
+        silent: true,
+        z: 1,
+        lineStyle: { width: 1.5, type: [4, 4], opacity: 0.45 },
+        tooltip: { show: false },
+      });
+    }
   });
 
-  // "Now" marker, useful as soon as the window reaches into the future (prices, forecasts).
+  // Vertical "now" marker and horizontal limit lines live on an own, invisible series per axis,
+  // so they do not collide with the average line of a data series.
+  const marks = new Map<number, Option[]>();
+  const addMark = (axis: number, mark: Option) => marks.set(axis, [...(marks.get(axis) ?? []), mark]);
+  // "Now" is useful as soon as the window reaches into the future (prices, forecasts).
   if (config.now?.show && series.length && ctx.now > ctx.start && ctx.now < ctx.end) {
-    series[0].markLine = {
-      silent: true,
-      symbol: "none",
-      animation: false,
+    addMark(0, {
+      xAxis: ctx.now,
       lineStyle: { color: config.now.color ?? theme.secondaryText, type: "dashed", width: 1 },
       label: { show: !!config.now.label, formatter: config.now.label ?? "", color: theme.secondaryText, position: "end" },
-      data: [{ xAxis: ctx.now }],
-    };
+    });
   }
+  for (const line of series.length ? (config.lines ?? []) : []) {
+    const color = line.color ?? theme.secondaryText;
+    addMark(axisIndex(line.yaxis_id), {
+      yAxis: line.value,
+      lineStyle: { color, type: [6, 4], width: 1.2 },
+      label: { show: !!line.label, formatter: line.label ?? "", color, position: "insideEndTop", fontSize: 11 },
+    });
+  }
+  marks.forEach((data, axis) => {
+    // One invisible point per limit keeps the line inside the visible value range.
+    const anchors = data.filter((m) => typeof m.yAxis === "number").map((m) => [ctx.start, m.yAxis]);
+    series.push({
+      type: "line",
+      data: anchors,
+      yAxisIndex: axis,
+      silent: true,
+      showSymbol: false,
+      lineStyle: { opacity: 0 },
+      tooltip: { show: false },
+      markLine: { silent: true, symbol: "none", animation: false, data },
+    });
+  });
 
+  // Room above and below the line so the numbers at the highest and lowest point are not cut off.
+  const hasExtremas = inputs.some((i) => i.cfg.show?.extremas && i.cfg.show?.in_chart !== false);
   const units = new Map(inputs.map((i) => [i.name, i]));
   const timeFormat = new Intl.DateTimeFormat(locale, { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
@@ -291,8 +371,25 @@ export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx:
     animationDuration: 300,
     animationDurationUpdate: 0,
     textStyle: { fontFamily: "inherit" },
-    grid: { left: 4, right: 8, top: 12, bottom: (config.legend?.show ?? legendData.length > 1) ? 32 : 4, containLabel: true },
+    grid: { left: 4, right: 8, top: hasExtremas ? 22 : 12, bottom: (config.legend?.show ?? legendData.length > 1) ? 32 : 4, containLabel: true },
     ...(visualMaps.length ? { visualMap: visualMaps } : {}),
+    ...(config.zoom
+      ? {
+          dataZoom: [
+            {
+              type: "inside",
+              xAxisIndex: 0,
+              filterMode: "none",
+              // Plain scrolling must keep moving the dashboard, so the wheel only zooms with Ctrl.
+              zoomOnMouseWheel: "ctrl",
+              moveOnMouseMove: true,
+              moveOnMouseWheel: false,
+              preventDefaultMouseMove: false,
+              ...(ctx.zoom ? { startValue: ctx.zoom[0], endValue: ctx.zoom[1] } : {}),
+            },
+          ],
+        }
+      : {}),
     legend: {
       show: config.legend?.show ?? legendData.length > 1,
       data: legendData,
@@ -314,7 +411,7 @@ export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx:
         if (!params.length) return "";
         const head = `<div style="opacity:.7;margin-bottom:4px">${timeFormat.format(params[0].axisValue)}</div>`;
         const rows = params
-          .filter((p) => p.value?.[1] !== null && p.value?.[1] !== undefined)
+          .filter((p) => units.has(p.seriesName) && p.value?.[1] !== null && p.value?.[1] !== undefined)
           .map((p) => {
             const input = units.get(p.seriesName);
             const raw = p.value[1] as number;
@@ -345,6 +442,7 @@ export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx:
       max: axisLimit(y.max, "max"),
       // Columns must start at zero, otherwise their heights mislead; lines may zoom to their range.
       scale: !inputs.some((i) => i.cfg.type === "column" && axisIndex(i.cfg.yaxis_id) === yi),
+      ...(hasExtremas ? { boundaryGap: ["12%", "8%"] } : {}),
       axisLabel: {
         color: theme.secondaryText,
         formatter: (v: number) => formatNumber(mirror ? Math.abs(v) : v, y.decimals, locale),
