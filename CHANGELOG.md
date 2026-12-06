@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), versions fol
 
 ## Unreleased
 
+- apexcharts-card compatibility: existing YAML works after changing the card type (even `custom:apexcharts-card` configs are accepted). Supports `data_generator` and `transform` (expert options, JavaScript like in apexcharts-card), `color_threshold` (without the experimental switch), `color_list`, `locale`, `legend` and the common `apex_config` parts (height, legend, stroke, colours, y axis). Every other option is explained in an import report: taken over, adapted or not supported yet.
+- Columns always start at zero; `group_by` fills empty buckets with the last value by default (like apexcharts-card).
 - Time series charts: line, area (soft gradient), column, smooth and step curves, stacking, several y axes with soft limits (`~40`), "now" line, `extend_to`, legend and header with current values. Values from price and forecast lists show the price valid right now. Charts follow the Home Assistant theme (light and dark), are only drawn when visible and redraw at most once per second.
 - Data layer: history, long-term statistics and time series from attributes (e.g. electricity prices, PV forecasts) without JavaScript; grouping (avg, min, max, sum, median, delta, diff), time windows like apexcharts-card (`graph_span`, `span`, `offset`), shared cache so cards with the same sensor load it only once.
 - Project scaffold: build, lint, tests, CI with bundle size budget, HACS validation and release workflow.

@@ -60,6 +60,12 @@ describe("buildOption", () => {
     expect((y[1].max as (v: { max: number }) => number)({ max: 55 })).toBe(55);
   });
 
+  it("starts column axes at zero but lets line axes scale", () => {
+    const cfg = normalizeConfig({ type: "x", yaxis: [{ id: "a" }, { id: "b" }], series: [{ entity: "a" }] });
+    const o = buildOption(cfg, [input({ type: "column", yaxis_id: "a" }), input({ yaxis_id: "b" })], ctx);
+    expect((o.yAxis as Array<{ scale: boolean }>).map((y) => y.scale)).toEqual([false, true]);
+  });
+
   it("adds the now line only inside the window", () => {
     const cfg = normalizeConfig({ type: "x", now: { show: true, label: "Jetzt" }, series: [{ entity: "a" }] });
     expect(seriesOf(buildOption(cfg, [input({})], ctx))[0].markLine).toBeDefined();

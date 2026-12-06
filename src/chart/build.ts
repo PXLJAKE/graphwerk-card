@@ -83,6 +83,8 @@ export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx:
     return i < 0 ? 0 : i;
   };
 
+  const palette = config.color_list?.length ? config.color_list : theme.palette;
+  const visualMaps: Option[] = [];
   const legendSelected: Record<string, boolean> = {};
   const legendData: string[] = [];
   const series: Option[] = [];
@@ -90,12 +92,19 @@ export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx:
   inputs.forEach((input, index) => {
     const s = input.cfg;
     if (s.show?.in_chart === false) return;
-    const color = s.color ?? theme.palette[index % theme.palette.length];
+    const color = s.color ?? palette[index % palette.length];
     const type = s.type ?? "line";
     const extendTo = s.extend_to === undefined ? "end" : s.extend_to;
     let data = input.points;
     if (type !== "column" && extendTo) data = extendPoints(data, extendTo === "now" ? Math.min(ctx.now, ctx.end) : ctx.end);
 
+    if (s.color_threshold?.length) {
+      // Step colours by value: below the first threshold the series colour, then each threshold's colour.
+      const t = s.color_threshold;
+      const pieces: Option[] = [{ lt: t[0].value, color }];
+      t.forEach((th, k) => pieces.push({ gte: th.value, ...(k + 1 < t.length ? { lt: t[k + 1].value } : {}), color: th.color }));
+      visualMaps.push({ type: "piecewise", show: false, dimension: 1, seriesIndex: series.length, pieces });
+    }
     if (s.show?.in_legend !== false) legendData.push(input.name);
     if (s.show?.hidden_by_default) legendSelected[input.name] = false;
 
@@ -168,9 +177,10 @@ export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx:
     animationDuration: 300,
     animationDurationUpdate: 0,
     textStyle: { fontFamily: "inherit" },
-    grid: { left: 4, right: 8, top: 12, bottom: legendData.length > 1 ? 32 : 4, containLabel: true },
+    grid: { left: 4, right: 8, top: 12, bottom: (config.legend?.show ?? legendData.length > 1) ? 32 : 4, containLabel: true },
+    ...(visualMaps.length ? { visualMap: visualMaps } : {}),
     legend: {
-      show: legendData.length > 1,
+      show: config.legend?.show ?? legendData.length > 1,
       data: legendData,
       selected: legendSelected,
       bottom: 0,
@@ -212,13 +222,14 @@ export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx:
       },
       splitLine: { show: false },
     },
-    yAxis: yaxes.map((y) => ({
+    yAxis: yaxes.map((y, yi) => ({
       type: "value",
       show: y.show !== false,
       position: y.opposite ? "right" : "left",
       min: axisLimit(y.min, "min"),
       max: axisLimit(y.max, "max"),
-      scale: true,
+      // Columns must start at zero, otherwise their heights mislead; lines may zoom to their range.
+      scale: !inputs.some((i) => i.cfg.type === "column" && axisIndex(i.cfg.yaxis_id) === yi),
       axisLabel: {
         color: theme.secondaryText,
         formatter: (v: number) => formatNumber(v, y.decimals, locale),

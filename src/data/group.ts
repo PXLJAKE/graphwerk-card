@@ -6,7 +6,7 @@ export type GroupFunc = "raw" | "avg" | "min" | "max" | "sum" | "first" | "last"
 export interface GroupByConfig {
   func?: GroupFunc;
   duration?: string;
-  /** What to do with empty buckets: keep a gap (null), repeat the last value (last) or use 0 (zero). */
+  /** What to do with empty buckets: keep a gap (null), repeat the last value (last, default) or use 0 (zero). */
   fill?: "null" | "last" | "zero";
   start_with_last?: boolean;
 }
@@ -75,8 +75,10 @@ export function groupPoints(points: Point[], start: number, end: number, cfg: Gr
     if (cfg?.start_with_last && previous !== null && values.length > 0) values.unshift(previous);
     let value = aggregate(values, func);
     if (value === null) {
-      if (cfg?.fill === "last") value = previous;
-      else if (cfg?.fill === "zero") value = 0;
+      // Default "last" like apexcharts-card: an hour without change keeps the previous value.
+      const fill = cfg?.fill ?? "last";
+      if (fill === "last") value = previous;
+      else if (fill === "zero") value = 0;
     }
     if (values.length) previous = values[values.length - 1];
     result.push([first + i * size, value]);
