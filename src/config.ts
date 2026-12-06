@@ -2,10 +2,11 @@
  * Card configuration. The schema is a superset of the apexcharts-card format,
  * so existing apexcharts-card YAML keeps working after changing the card type.
  */
-export interface SeriesConfig {
-  entity: string;
+import type { SeriesDataConfig } from "./data/series";
+import type { SpanConfig } from "./data/span";
+
+export interface SeriesConfig extends SeriesDataConfig {
   name?: string;
-  attribute?: string;
   color?: string;
   unit?: string;
   type?: "line" | "area" | "column";
@@ -15,6 +16,7 @@ export interface GraphwerkConfig {
   type: string;
   header?: { show?: boolean; title?: string };
   graph_span?: string;
+  span?: SpanConfig;
   series: SeriesConfig[];
 }
 

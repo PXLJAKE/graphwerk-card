@@ -1,0 +1,68 @@
+import { pointsFromAttribute, type DataPathConfig } from "./attribute";
+import { DataCache } from "./cache";
+import { parseDuration } from "./duration";
+import { groupPoints, type GroupByConfig } from "./group";
+import { fetchHistory } from "./history";
+import { fetchStatistics, type StatisticsConfig } from "./statistics";
+import { toNumber, type HassLike, type Point } from "./types";
+
+/** The part of a series config that decides which data is loaded. */
+export interface SeriesDataConfig {
+  entity: string;
+  attribute?: string;
+  statistics?: StatisticsConfig;
+  data_path?: DataPathConfig;
+  group_by?: GroupByConfig;
+  /** Shifts this series in time, e.g. "-1d" to compare with yesterday. */
+  offset?: string;
+  invert?: boolean;
+}
+
+const cache = new DataCache<Point[]>();
+const MINUTE = 60_000;
+
+function source(hass: HassLike, cfg: SeriesDataConfig, start: number, end: number): Promise<Point[]> {
+  if (cfg.data_path) return Promise.resolve(pointsFromAttribute(hass.states[cfg.entity], cfg.data_path));
+  // Round to the minute so cards rendered a few seconds apart share the request.
+  const s = Math.floor(start / MINUTE) * MINUTE;
+  const e = Math.ceil(end / MINUTE) * MINUTE;
+  if (cfg.statistics) {
+    const st = cfg.statistics;
+    const key = `stat|${cfg.entity}|${st.type}|${st.period}|${st.align}|${s}|${e}`;
+    return cache.get(key, () => fetchStatistics(hass, cfg.entity, s, e, st));
+  }
+  const key = `hist|${cfg.entity}|${cfg.attribute ?? ""}|${s}|${e}`;
+  return cache.get(key, () => fetchHistory(hass, cfg.entity, s, e, cfg.attribute));
+}
+
+/** Loads, groups and shifts the data of one series for the window [start, end]. */
+export async function loadSeries(hass: HassLike, cfg: SeriesDataConfig, start: number, end: number): Promise<Point[]> {
+  const offset = parseDuration(cfg.offset) ?? 0;
+  let points = await source(hass, cfg, start - offset, end - offset);
+  if (offset) points = points.map(([t, v]) => [t + offset, v]);
+  points = groupPoints(points, start, end, cfg.group_by);
+  if (cfg.invert) points = points.map(([t, v]) => [t, v === null ? null : -v]);
+  return points;
+}
+
+/**
+ * Adds the current state as newest point when it is newer than the loaded data, so the chart
+ * stays live without reloading history. Returns the same array when nothing changed.
+ */
+export function appendLive(points: Point[], hass: HassLike, cfg: SeriesDataConfig): Point[] {
+  if (cfg.data_path || cfg.statistics || cfg.offset || (cfg.group_by?.func && cfg.group_by.func !== "raw")) return points;
+  const entity = hass.states[cfg.entity];
+  if (!entity?.last_updated) return points;
+  const time = Date.parse(entity.last_updated);
+  const last = points[points.length - 1];
+  if (Number.isNaN(time) || (last && last[0] >= time)) return points;
+  let value = toNumber(cfg.attribute ? entity.attributes[cfg.attribute] : entity.state);
+  if (cfg.invert && value !== null) value = -value;
+  if (cfg.attribute && last && last[1] === value) return points;
+  return [...points, [time, value]];
+}
+
+/** For tests. */
+export function clearSeriesCache(): void {
+  cache.clear();
+}
