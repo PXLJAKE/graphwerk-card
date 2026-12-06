@@ -4,6 +4,7 @@
  */
 import type { GraphwerkConfig, SeriesConfig, YAxisConfig } from "../config";
 import type { Point } from "../data/types";
+import { stylePreset, STYLES } from "./styles";
 
 export interface Theme {
   text: string;
@@ -29,7 +30,7 @@ export interface BuildContext {
 }
 
 // Calm, modern colours that work on light and dark themes.
-export const DEFAULT_PALETTE = ["#3b82f6", "#f59e0b", "#10b981", "#ef4444", "#8b5cf6", "#06b6d4", "#ec4899", "#84cc16"];
+export const DEFAULT_PALETTE = STYLES.modern.palette;
 
 type Option = Record<string, unknown>;
 
@@ -75,15 +76,82 @@ function hexToRgba(color: string, alpha: number): string {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
 }
 
-export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx: BuildContext): Option {
+/** Which side a series is drawn on in a mirror chart: first series on top, the others below. */
+export function mirrorSide(s: SeriesConfig, index: number): "top" | "bottom" {
+  return s.side ?? (index === 0 ? "top" : "bottom");
+}
+
+function buildPieOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx: BuildContext): Option {
   const { theme, locale } = ctx;
+  const preset = stylePreset(config.style);
+  const palette = config.color_list?.length ? config.color_list : preset.palette;
+  const data = inputs
+    .map((input, i) => ({ input, i }))
+    .filter(({ input }) => input.cfg.show?.in_chart !== false)
+    .map(({ input, i }) => {
+      const value = valueAt(input.points, ctx.now);
+      return {
+        name: input.name,
+        // Pies cannot show negative parts; they count as zero.
+        value: value === null ? 0 : Math.max(0, value),
+        itemStyle: { color: input.cfg.color ?? palette[i % palette.length] },
+      };
+    });
+  const units = new Map(inputs.map((i) => [i.name, i]));
+  const donut = config.chart_type === "donut";
+  const showLegend = config.legend?.show ?? true;
+  return {
+    animationDurationUpdate: 0,
+    textStyle: { fontFamily: "inherit" },
+    tooltip: {
+      trigger: "item",
+      confine: true,
+      backgroundColor: theme.background,
+      borderColor: theme.divider,
+      textStyle: { color: theme.text },
+      formatter: (p: { name: string; value: number; percent: number }) => {
+        const input = units.get(p.name);
+        const unit = input?.unit ? " " + input.unit : "";
+        return `${p.name}: <b>${formatNumber(p.value, input?.cfg.float_precision, locale)}${unit}</b> (${formatNumber(p.percent, 0, locale)} %)`;
+      },
+    },
+    legend: {
+      show: showLegend,
+      orient: "vertical",
+      left: "62%",
+      top: "middle",
+      icon: "circle",
+      itemWidth: 8,
+      itemHeight: 8,
+      textStyle: { color: theme.secondaryText },
+    },
+    series: [
+      {
+        type: "pie",
+        radius: donut ? ["52%", "80%"] : [0, "80%"],
+        center: [showLegend ? "32%" : "50%", "50%"],
+        avoidLabelOverlap: true,
+        itemStyle: { borderRadius: donut ? preset.barRadius + 3 : 0, borderColor: theme.background, borderWidth: 2 },
+        label: { show: false },
+        emphasis: { scale: true, scaleSize: 4 },
+        data,
+      },
+    ],
+  };
+}
+
+export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx: BuildContext): Option {
+  if (config.chart_type === "pie" || config.chart_type === "donut") return buildPieOption(config, inputs, ctx);
+  const { theme, locale } = ctx;
+  const preset = stylePreset(config.style);
+  const mirror = config.chart_type === "mirror";
   const yaxes: YAxisConfig[] = config.yaxis?.length ? config.yaxis : [{}];
   const axisIndex = (id: string | undefined) => {
     const i = id ? yaxes.findIndex((y) => y.id === id) : 0;
     return i < 0 ? 0 : i;
   };
 
-  const palette = config.color_list?.length ? config.color_list : theme.palette;
+  const palette = config.color_list?.length ? config.color_list : config.style ? preset.palette : theme.palette;
   const visualMaps: Option[] = [];
   const legendSelected: Record<string, boolean> = {};
   const legendData: string[] = [];
@@ -96,6 +164,9 @@ export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx:
     const type = s.type ?? "line";
     const extendTo = s.extend_to === undefined ? "end" : s.extend_to;
     let data = input.points;
+    // Mirror chart: series below the zero line are drawn negative, labels still show positive values.
+    if (mirror && mirrorSide(s, index) === "bottom") data = data.map(([t, v]) => [t, v === null ? null : -Math.abs(v)]);
+    else if (mirror) data = data.map(([t, v]) => [t, v === null ? null : Math.abs(v)]);
     if (type !== "column" && extendTo) data = extendPoints(data, extendTo === "now" ? Math.min(ctx.now, ctx.end) : ctx.end);
 
     if (s.color_threshold?.length) {
@@ -121,22 +192,26 @@ export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx:
         ...common,
         type: "bar",
         barMaxWidth: 24,
-        itemStyle: { borderRadius: [3, 3, 0, 0], opacity: s.opacity ?? 1 },
+        itemStyle: {
+          // Rounded on the outer end; bars below the zero line in a mirror chart point down.
+          borderRadius: mirror && mirrorSide(s, index) === "bottom" ? [0, 0, preset.barRadius, preset.barRadius] : [preset.barRadius, preset.barRadius, 0, 0],
+          opacity: s.opacity ?? 1,
+        },
       });
       return;
     }
-    const opacity = s.opacity ?? (type === "area" ? 0.35 : 1);
+    const opacity = s.opacity ?? (type === "area" ? preset.areaOpacity : 1);
     series.push({
       ...common,
       type: "line",
       showSymbol: false,
       symbol: "circle",
       symbolSize: 6,
-      smooth: s.curve === "smooth" ? 0.3 : false,
+      smooth: s.curve === "smooth" || (s.curve === undefined && preset.smoothDefault) ? 0.3 : false,
       step: s.curve === "stepline" ? "end" : false,
       sampling: "lttb",
       connectNulls: false,
-      lineStyle: { width: s.stroke_width ?? 2, type: s.stroke_dash ? [s.stroke_dash, s.stroke_dash] : "solid" },
+      lineStyle: { width: s.stroke_width ?? preset.lineWidth, type: s.stroke_dash ? [s.stroke_dash, s.stroke_dash] : "solid" },
       ...(type === "area"
         ? {
             areaStyle: {
@@ -203,7 +278,8 @@ export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx:
           .filter((p) => p.value?.[1] !== null && p.value?.[1] !== undefined)
           .map((p) => {
             const input = units.get(p.seriesName);
-            const value = formatNumber(p.value[1] as number, input?.cfg.float_precision, locale);
+            const raw = p.value[1] as number;
+            const value = formatNumber(mirror ? Math.abs(raw) : raw, input?.cfg.float_precision, locale);
             return `<div><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${p.color};margin-right:6px"></span>${p.seriesName}: <b>${value}${input?.unit ? " " + input.unit : ""}</b></div>`;
           });
         return head + rows.join("");
@@ -232,9 +308,9 @@ export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx:
       scale: !inputs.some((i) => i.cfg.type === "column" && axisIndex(i.cfg.yaxis_id) === yi),
       axisLabel: {
         color: theme.secondaryText,
-        formatter: (v: number) => formatNumber(v, y.decimals, locale),
+        formatter: (v: number) => formatNumber(mirror ? Math.abs(v) : v, y.decimals, locale),
       },
-      splitLine: { lineStyle: { color: theme.divider, type: "dashed", opacity: 0.6 } },
+      splitLine: { show: preset.gridLines, lineStyle: { color: theme.divider, type: "dashed", opacity: 0.6 } },
     })),
     series,
   };

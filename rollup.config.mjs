@@ -22,6 +22,11 @@ const banner =
   `/*! Graphwerk ${version} | Apache-2.0 | includes Apache ECharts (Apache-2.0) and ZRender (BSD-3-Clause), ` +
   "see https://github.com/PXLJAKE/graphwerk-card/blob/main/NOTICE */";
 
+// Chart types that are only downloaded when a card uses them.
+const LAZY_CHARTS = ["pie"];
+const lazyChart = new RegExp(`echarts[\\\\/]lib[\\\\/]chart[\\\\/](${LAZY_CHARTS.join("|")})([\\\\/]|\\.js$)`);
+const isSharedEcharts = (id) => /node_modules[\\/](zrender|tslib|echarts)[\\/]/.test(id) && !lazyChart.test(id);
+
 export default {
   input: "src/graphwerk-card.ts",
   output: {
@@ -30,12 +35,14 @@ export default {
     entryFileNames: "graphwerk-card.js",
     chunkFileNames: "graphwerk-[name]-[hash].js",
     sourcemap: false,
+    // One shared ECharts chunk; the code of optional chart types stays in their own lazily loaded files.
+    manualChunks: (id) => (isSharedEcharts(id) ? "echarts" : undefined),
     banner,
   },
   plugins: [
     resolve(),
     replaceConstants,
     typescript({ tsconfig: "./tsconfig.json", include: ["src/**/*.ts"] }),
-    terser({ format: { comments: /^!/ } }),
+    (process.env.DEBUG_BUILD ? { name: "no-minify" } : terser({ format: { comments: /^!/ } })),
   ],
 };

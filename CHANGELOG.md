@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), versions fol
 
 ## Unreleased
 
+- New chart types: `chart_type: pie` and `donut` (current values, e.g. where the power goes right now) and `mirror` (e.g. grid import above and export below the zero line; labels stay positive, `side: top|bottom` per series). Pie code is only downloaded when a card uses it.
+- Style presets via `style`: `modern` (default), `minimal` (no grid, thin lines, muted colours) and `energy` (familiar energy colours, smooth lines, rounder columns).
 - apexcharts-card compatibility: existing YAML works after changing the card type (even `custom:apexcharts-card` configs are accepted). Supports `data_generator` and `transform` (expert options, JavaScript like in apexcharts-card), `color_threshold` (without the experimental switch), `color_list`, `locale`, `legend` and the common `apex_config` parts (height, legend, stroke, colours, y axis). Every other option is explained in an import report: taken over, adapted or not supported yet.
 - Columns always start at zero; `group_by` fills empty buckets with the last value by default (like apexcharts-card).
 - Time series charts: line, area (soft gradient), column, smooth and step curves, stacking, several y axes with soft limits (`~40`), "now" line, `extend_to`, legend and header with current values. Values from price and forecast lists show the price valid right now. Charts follow the Home Assistant theme (light and dark), are only drawn when visible and redraw at most once per second.
