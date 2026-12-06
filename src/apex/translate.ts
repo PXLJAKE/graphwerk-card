@@ -105,6 +105,9 @@ function translateApexConfig(apex: Obj, cfg: Obj, report: ReportItem[]): void {
         if (ck === "height" && (typeof cv === "number" || /^\d+(px)?$/.test(String(cv)))) {
           cfg.height ??= parseInt(String(cv), 10);
           report.push({ path: `${path}.height`, status: OK });
+        } else if (ck === "stacked" && typeof cv === "boolean") {
+          cfg.stacked ??= cv;
+          report.push({ path: `${path}.stacked`, status: OK });
         } else {
           report.push({ path: `${path}.${ck}`, status: ADAPTED, note: "Wird ignoriert; Graphwerk regelt Animation, Zoom und Werkzeugleiste selbst." });
         }
@@ -116,6 +119,9 @@ function translateApexConfig(apex: Obj, cfg: Obj, report: ReportItem[]): void {
       const series = cfg.series as Obj[];
       if (typeof value.width === "number") series.forEach((s) => (s.stroke_width ??= value.width));
       if (typeof value.curve === "string") series.forEach((s) => (s.curve ??= value.curve));
+      const dash = value.dashArray;
+      if (typeof dash === "number") series.forEach((s) => (s.stroke_dash ??= dash));
+      if (Array.isArray(dash)) series.forEach((s, i) => typeof dash[i] === "number" && dash[i] > 0 && (s.stroke_dash ??= dash[i]));
       report.push({ path, status: OK });
     } else if (key === "colors" && Array.isArray(value)) {
       (cfg.series as Obj[]).forEach((s, i) => (s.color ??= value[i % value.length]));

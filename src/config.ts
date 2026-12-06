@@ -84,6 +84,11 @@ export interface GraphwerkConfig {
 
 export class ConfigError extends Error {}
 
+/** apexcharts-card accepted hex colours without "#" ("4DD0E1"); browsers and ECharts do not. */
+export function normalizeColor<T>(color: T): T {
+  return (typeof color === "string" && /^([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(color) ? `#${color}` : color) as T;
+}
+
 /** Validates a raw card config and returns a normalised copy. Throws ConfigError with a plain-language message. */
 export function normalizeConfig(raw: unknown): GraphwerkConfig {
   if (!raw || typeof raw !== "object") {
@@ -100,17 +105,24 @@ export function normalizeConfig(raw: unknown): GraphwerkConfig {
       throw new ConfigError(`Reihe ${i + 1}: \`entity\` fehlt.`);
     }
     const merged = { ...defaults, ...(s as SeriesConfig) };
+    if (merged.color) merged.color = normalizeColor(merged.color);
+    // Units like " W" (apexcharts-card users added the space themselves) are trimmed; Graphwerk adds its own spacing.
+    if (typeof merged.unit === "string") merged.unit = merged.unit.trim();
     if (defaults.show || (s as SeriesConfig).show) merged.show = { ...defaults.show, ...(s as SeriesConfig).show };
     // apexcharts-card had color_threshold under experimental; it is a normal option here.
     if (Array.isArray(merged.color_threshold)) {
       merged.color_threshold = merged.color_threshold
         .filter((t) => t && typeof t.value === "number" && typeof t.color === "string")
+        .map((t) => ({ ...t, color: normalizeColor(t.color) }))
         .sort((a, b) => a.value - b.value);
     }
     return merged;
   });
+  const now = cfg.now as GraphwerkConfig["now"];
   return {
     ...(cfg as unknown as GraphwerkConfig),
+    ...(now?.color ? { now: { ...now, color: normalizeColor(now.color) } } : {}),
+    ...(Array.isArray(cfg.color_list) ? { color_list: cfg.color_list.map(normalizeColor) } : {}),
     graph_span: typeof cfg.graph_span === "string" ? cfg.graph_span : "24h",
     series: normalized,
     _report: report,
