@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from "lit";
 import { ConfigError, normalizeConfig, type GraphwerkConfig, type SeriesConfig } from "./config";
 import type { ECharts } from "./chart/engine";
-import { buildOption, DEFAULT_PALETTE, valueAt, type SeriesInput, type Theme } from "./chart/build";
+import { buildOption, DEFAULT_PALETTE, formatNumber, valueAt, type SeriesInput, type Theme } from "./chart/build";
 import { parseDuration } from "./data/duration";
 import { appendLive, currentValue, loadSeries } from "./data/series";
 import { computeWindow } from "./data/span";
@@ -94,10 +94,14 @@ export class GraphwerkCard extends LitElement {
   }
 
   getCardSize(): number {
-    return 4;
+    const height = this._config?.height;
+    return height ? Math.ceil((height + 80) / 50) : 4;
   }
 
   getGridOptions(): Record<string, number> {
+    // With a fixed chart height (e.g. taken over from apex_config.chart.height) the card
+    // must grow with its content; a fixed row count would cut the chart off.
+    if (this._config?.height) return { columns: 12, min_rows: 3, min_columns: 6 };
     return { rows: 4, columns: 12, min_rows: 3, min_columns: 6 };
   }
 
@@ -260,7 +264,7 @@ export class GraphwerkCard extends LitElement {
         const value = s.data_path || s.data_generator
           ? valueAt(this._points[i] ?? [], Date.now())
           : currentValue(this._hass!, s);
-        const shownValue = value === null ? "–" : value.toLocaleString(this._locale(), { maximumFractionDigits: s.float_precision ?? 1 });
+        const shownValue = value === null ? "–" : formatNumber(value, s.float_precision ?? 1, this._locale());
         const palette = config.color_list?.length ? config.color_list : DEFAULT_PALETTE;
         const color = config.header?.colorize_states ? (s.color ?? palette[i % palette.length]) : undefined;
         return html`<div class="state">
