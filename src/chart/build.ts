@@ -47,9 +47,11 @@ function axisLimit(value: number | string | undefined, kind: "min" | "max"): unk
   return Number.isFinite(n) ? n : undefined;
 }
 
-function formatNumber(value: number, decimals: number | undefined, locale: string): string {
+export function formatNumber(value: number, decimals: number | undefined, locale: string): string {
   const d = decimals ?? (Math.abs(value) >= 100 ? 0 : Math.abs(value) >= 10 ? 1 : 2);
-  return value.toLocaleString(locale, { maximumFractionDigits: d, minimumFractionDigits: 0 });
+  // Round first and add 0 so that e.g. -0.3 with 0 decimals shows "0", not "-0".
+  const rounded = Number(value.toFixed(Math.min(Math.max(d, 0), 20))) + 0;
+  return rounded.toLocaleString(locale, { maximumFractionDigits: d, minimumFractionDigits: 0 });
 }
 
 /** Value that is valid at `time`: the newest point not after it (for prices and forecasts). */

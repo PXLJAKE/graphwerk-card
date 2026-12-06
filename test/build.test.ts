@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildOption, DEFAULT_PALETTE, extendPoints, valueAt, type BuildContext, type SeriesInput } from "../src/chart/build";
+import { buildOption, DEFAULT_PALETTE, extendPoints, formatNumber, valueAt, type BuildContext, type SeriesInput } from "../src/chart/build";
 import { normalizeConfig } from "../src/config";
 import type { Point } from "../src/data/types";
 
@@ -139,5 +139,13 @@ describe("chart types and styles", () => {
     const cfg = normalizeConfig({ type: "x", style: "minimal", series: [{ entity: "a" }] });
     const y = (buildOption(cfg, [input({})], ctx).yAxis as Array<{ splitLine: { show: boolean } }>)[0];
     expect(y.splitLine.show).toBe(false);
+  });
+});
+
+describe("formatNumber", () => {
+  it("never shows a negative zero", () => {
+    expect(formatNumber(-0.3, 0, "de")).toBe("0");
+    expect(formatNumber(-0, 1, "de")).toBe("0");
+    expect(formatNumber(-1.26, 1, "de")).toBe("-1,3");
   });
 });
