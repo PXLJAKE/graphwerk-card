@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), versions fol
 
 ## Unreleased
 
+- Editor: the style field explains that series settings (colour, line width, opacity, curve) win over the style, so imported cards change less.
+
 ## 0.2.0 - 2026-12-06
 
 - Visual editor with four tabs (Data, Chart, Time range, Look) built on Home Assistant's own form fields, in German and English.
