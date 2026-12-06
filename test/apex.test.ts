@@ -4,7 +4,7 @@ import { normalizeConfig } from "../src/config";
 import { translateApex } from "../src/apex/translate";
 import { clearSeriesCache, loadSeries } from "../src/data/series";
 import type { HassLike } from "../src/data/types";
-import { dailyEnergy, nordpool, solcast, temperatures, tibberPrices } from "./fixtures/apex-configs";
+import { dailyEnergy, nordpool, pvDashboard, solcast, temperatures, tibberPrices } from "./fixtures/apex-configs";
 
 const theme = { text: "#000", secondaryText: "#666", divider: "#ddd", background: "#fff", palette: DEFAULT_PALETTE };
 
@@ -78,6 +78,18 @@ describe("apexcharts-card configs", () => {
       [1000, 1],
       [2000, 0],
     ]);
+  });
+
+  it("real-world patterns: colours without #, unit spaces, stacked, dashArray", () => {
+    const cfg = normalizeConfig(pvDashboard);
+    expect(cfg.stacked).toBe(true);
+    expect(cfg.now?.color).toBe("#9E9E9E");
+    expect(cfg.series[0].color).toBe("#FDB813");
+    expect(cfg.series[0].color_threshold?.[0].color).toBe("#4DD0E1");
+    expect(cfg.series[0].unit).toBe("W");
+    expect(cfg.series[0].stroke_dash).toBeUndefined();
+    expect(cfg.series[1].stroke_dash).toBe(6);
+    expect(cfg.series[1].type).toBe("line");
   });
 
   it("flags unknown options instead of failing", () => {

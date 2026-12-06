@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), versions fol
 
 ## Unreleased
 
+- apexcharts-card configs from real dashboards: hex colours without `#` (`4DD0E1`) work, units with a leading space (`" W"`) are trimmed, `apex_config.chart.stacked` and `apex_config.stroke.dashArray` are taken over.
+- Header values apply `transform` and `invert` like the chart (e.g. battery power with `return -x;`).
+- Month change on the time axis is shown as date (`1.12.`) instead of an English month name.
+
 ## 0.1.0 - 2026-12-06
 
 First stable test version, same features as 0.1.0-beta.1. Published as a stable release because the Home Assistant Marketplace (HACS) cannot install a repository whose only release is a pre-release. The visual editor follows in 0.2.0.

@@ -205,3 +205,13 @@ describe("appendLive", () => {
     expect(appendLive([[6000, 21]], h, { entity: "sensor.t" })).toEqual([[6000, 21]]);
   });
 });
+
+describe("currentValue", () => {
+  it("applies transform and invert like the chart", async () => {
+    const { currentValue } = await import("../src/data/series");
+    const h = hass({ "sensor.bat": { state: "1500", attributes: {} } });
+    expect(currentValue(h, { entity: "sensor.bat", transform: "return -x;" })).toBe(-1500);
+    expect(currentValue(h, { entity: "sensor.bat", invert: true })).toBe(-1500);
+    expect(currentValue(h, { entity: "sensor.missing" })).toBeNull();
+  });
+});

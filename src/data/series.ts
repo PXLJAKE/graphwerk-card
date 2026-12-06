@@ -85,3 +85,12 @@ export function appendLive(points: Point[], hass: HassLike, cfg: SeriesDataConfi
 export function clearSeriesCache(): void {
   cache.clear();
 }
+
+/** Current value of a series as shown in the header: state or attribute, with transform and invert applied. */
+export function currentValue(hass: HassLike, cfg: SeriesDataConfig): number | null {
+  const entity = hass.states[cfg.entity];
+  if (!entity) return null;
+  const raw = cfg.attribute ? entity.attributes[cfg.attribute] : entity.state;
+  const value = cfg.transform ? transformer(hass, cfg.transform)(raw, entity) : toNumber(raw);
+  return cfg.invert && value !== null ? -value : value;
+}

@@ -3,9 +3,9 @@ import { ConfigError, normalizeConfig, type GraphwerkConfig, type SeriesConfig }
 import type { ECharts } from "./chart/engine";
 import { buildOption, DEFAULT_PALETTE, valueAt, type SeriesInput, type Theme } from "./chart/build";
 import { parseDuration } from "./data/duration";
-import { appendLive, loadSeries } from "./data/series";
+import { appendLive, currentValue, loadSeries } from "./data/series";
 import { computeWindow } from "./data/span";
-import { toNumber, type HassEntity, type HassLike, type Point } from "./data/types";
+import type { HassEntity, HassLike, Point } from "./data/types";
 
 const VERSION = "__VERSION__";
 const RENDER_THROTTLE_MS = 1000;
@@ -245,11 +245,10 @@ export class GraphwerkCard extends LitElement {
       .filter(({ s }) => s.show?.in_header !== false);
     return html`<div class="states">
       ${shown.map(({ s, i }) => {
-        const entity = this._entity(s);
         // Series from an attribute list (prices, forecasts) show the value that is valid right now.
         const value = s.data_path || s.data_generator
           ? valueAt(this._points[i] ?? [], Date.now())
-          : toNumber(s.attribute ? entity?.attributes[s.attribute] : entity?.state);
+          : currentValue(this._hass!, s);
         const shownValue = value === null ? "–" : value.toLocaleString(this._locale(), { maximumFractionDigits: s.float_precision ?? 1 });
         const palette = config.color_list?.length ? config.color_list : DEFAULT_PALETTE;
         const color = config.header?.colorize_states ? (s.color ?? palette[i % palette.length]) : undefined;

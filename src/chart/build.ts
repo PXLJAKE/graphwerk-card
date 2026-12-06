@@ -294,7 +294,7 @@ export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx:
       axisLabel: {
         color: theme.secondaryText,
         hideOverlap: true,
-        formatter: { year: "{yyyy}", month: "{MMM}", day: "{d}.{M}.", hour: "{HH}:{mm}", minute: "{HH}:{mm}", second: "{HH}:{mm}:{ss}" },
+        formatter: { year: "{yyyy}", month: "{d}.{M}.", day: "{d}.{M}.", hour: "{HH}:{mm}", minute: "{HH}:{mm}", second: "{HH}:{mm}:{ss}" },
       },
       splitLine: { show: false },
     },

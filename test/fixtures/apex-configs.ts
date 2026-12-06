@@ -74,3 +74,18 @@ export const temperatures = {
     { entity: "binary_sensor.window", transform: "return x === 'on' ? 1 : 0;", yaxis_id: "temp", time_delta: "+1h" },
   ],
 };
+
+// Patterns seen in real dashboards: colours without "#", units with a leading space,
+// stacked areas via apex_config, a dashed forecast line via stroke.dashArray.
+export const pvDashboard = {
+  type: "custom:apexcharts-card",
+  graph_span: "24h",
+  span: { start: "day" },
+  now: { show: true, color: "9E9E9E" },
+  all_series_config: { curve: "smooth", type: "area", unit: " W", group_by: { duration: "5min", func: "avg" } },
+  apex_config: { chart: { height: 200, stacked: true }, stroke: { dashArray: [0, 6] } },
+  series: [
+    { entity: "sensor.string_1_power", color: "FDB813", color_threshold: [{ value: 10, color: "4DD0E1" }] },
+    { entity: "sensor.pv_forecast", type: "line" },
+  ],
+};
