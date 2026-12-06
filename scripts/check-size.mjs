@@ -25,6 +25,13 @@ for (const f of files) {
     failed = true;
   }
 }
+// Lazy files must not import the entry file: HACS loads it with ?v=…, the plain URL would load it twice.
+for (const f of files) {
+  if (f !== "graphwerk-card.js" && readFileSync(`dist/${f}`, "utf8").includes('"./graphwerk-card.js"')) {
+    console.error(`${f} imports graphwerk-card.js directly; the card code would run twice.`);
+    failed = true;
+  }
+}
 if (total > BUDGET_TOTAL_KB) {
   console.error(`All files together are ${total.toFixed(1)} KB gzip, budget ${BUDGET_TOTAL_KB} KB.`);
   failed = true;
