@@ -95,7 +95,8 @@ export function normalizeConfig(raw: unknown): GraphwerkConfig {
     throw new ConfigError("Die Konfiguration fehlt oder ist kein Objekt.");
   }
   const { config: cfg, report } = translateApex(raw as Record<string, unknown>);
-  const series = cfg.series;
+  // A series that was just added in the editor and has no fields yet is skipped.
+  const series = Array.isArray(cfg.series) ? cfg.series.filter((s) => !(s && typeof s === "object" && Object.keys(s).length === 0)) : cfg.series;
   if (!Array.isArray(series) || series.length === 0) {
     throw new ConfigError("Bitte mindestens eine Reihe unter `series` mit einer `entity` angeben.");
   }

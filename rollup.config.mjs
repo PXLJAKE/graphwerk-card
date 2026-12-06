@@ -19,13 +19,17 @@ const replaceConstants = {
 // browser never mixes an old cached chunk with a new entry file.
 // Licence notice kept in every output file (Apache-2.0 §4: bundled ECharts and ZRender).
 const banner =
-  `/*! Graphwerk ${version} | Apache-2.0 | includes Apache ECharts (Apache-2.0) and ZRender (BSD-3-Clause), ` +
+  `/*! Graphwerk ${version} | Apache-2.0 | includes Apache ECharts (Apache-2.0), ZRender (BSD-3-Clause) and js-yaml (MIT), ` +
   "see https://github.com/PXLJAKE/graphwerk-card/blob/main/NOTICE */";
 
 // Chart types that are only downloaded when a card uses them.
 const LAZY_CHARTS = ["pie"];
 const lazyChart = new RegExp(`echarts[\\\\/]lib[\\\\/]chart[\\\\/](${LAZY_CHARTS.join("|")})([\\\\/]|\\.js$)`);
 const isSharedEcharts = (id) => /node_modules[\\/](zrender|tslib|echarts)[\\/]/.test(id) && !lazyChart.test(id);
+
+const isCore = (id) =>
+  /node_modules[\\/](lit|lit-html|lit-element|@lit)[\\/]/.test(id) ||
+  (/[\\/]src[\\/]/.test(id) && !/[\\/]src[\\/](editor[\\/]|chart[\\/](engine|pie-module)\.ts)/.test(id));
 
 export default {
   input: "src/graphwerk-card.ts",
@@ -36,7 +40,10 @@ export default {
     chunkFileNames: "graphwerk-[name]-[hash].js",
     sourcemap: false,
     // One shared ECharts chunk; the code of optional chart types stays in their own lazily loaded files.
-    manualChunks: (id) => (isSharedEcharts(id) ? "echarts" : undefined),
+    // Card code and Lit live in a hashed "core" chunk that the entry file and the lazily loaded
+    // editor both import. Lazy files must never import graphwerk-card.js itself: HACS loads it
+    // with a version query (?v=…), and the same file under another URL would run twice.
+    manualChunks: (id) => (isSharedEcharts(id) ? "echarts" : isCore(id) ? "core" : undefined),
     banner,
   },
   plugins: [

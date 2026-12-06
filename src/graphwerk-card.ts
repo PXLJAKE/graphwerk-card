@@ -41,8 +41,19 @@ export class GraphwerkCard extends LitElement {
   private _loadToken = 0;
   private _pieLoaded = false;
 
-  static getStubConfig(): Record<string, unknown> {
-    return { graph_span: "24h", header: { show: true, title: "Sonne", show_states: true }, series: [{ entity: "sun.sun", attribute: "elevation", name: "Sonnenhöhe", unit: "°", type: "area" }] };
+  static async getConfigElement(): Promise<HTMLElement> {
+    // The editor (and its YAML parser for the import) is only downloaded when someone edits a card.
+    await import("./editor/editor");
+    return document.createElement("graphwerk-card-editor");
+  }
+
+  static getStubConfig(hass?: HomeAssistant): Record<string, unknown> {
+    // Start with a sensor that has a unit (temperature first), so the preview shows a real chart.
+    const states = hass ? Object.values(hass.states) : [];
+    const numeric = states.filter((s) => s.entity_id?.startsWith("sensor.") && typeof s.attributes.unit_of_measurement === "string" && !Number.isNaN(Number(s.state)));
+    const pick = numeric.find((s) => s.attributes.device_class === "temperature") ?? numeric[0];
+    if (pick?.entity_id) return { header: { show_states: true }, graph_span: "24h", series: [{ entity: pick.entity_id, type: "area" }] };
+    return { graph_span: "24h", series: [{ entity: "sun.sun", attribute: "elevation", name: "Sonnenhöhe", unit: "°", type: "area" }] };
   }
 
   setConfig(config: unknown): void {

@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), versions fol
 
 ## Unreleased
 
+- Visual editor with four tabs (Data, Chart, Time range, Look) built on Home Assistant's own form fields, in German and English.
+- "Import apexcharts-card config" in the editor: paste YAML, get a Graphwerk card plus a short report of what was taken over, adapted or is not supported yet.
+- The editor code is only downloaded when you open the editor; dashboards stay as light as before.
+- New cards start with a sensible example (a temperature or power sensor of your system).
 - Cards with a fixed chart height (`height`, or `apex_config.chart.height` from apexcharts-card) now grow in the sections view instead of being cut off.
 - Header and labels show `0` instead of `-0` (e.g. battery power with `return -x;`).
 

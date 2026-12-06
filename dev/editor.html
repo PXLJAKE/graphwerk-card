@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <title>Graphwerk editor preview</title>
+    <style>
+      body { margin: 0; padding: 24px; font-family: Roboto, system-ui, sans-serif; background: #f5f6f8; display: grid; grid-template-columns: 460px 1fr; gap: 24px;
+        --primary-color: #3b82f6; --primary-text-color: #1f2328; --secondary-text-color: #6b7280; --divider-color: rgba(0,0,0,.12); --card-background-color: #fff; --secondary-background-color: #eef0f3; }
+      .pane { background: #fff; border-radius: 12px; padding: 16px; }
+      ha-card { display: block; background: #fff; border-radius: 12px; height: 320px; }
+      /* Simple stand-in for Home Assistant's ha-form, for screenshots only. */
+      .f { display: flex; flex-direction: column; gap: 2px; margin-bottom: 10px; font-size: 14px; }
+      .f small { color: #6b7280; font-size: 12px; }
+      .f input, .f select { padding: 8px; border: 1px solid #d0d4da; border-radius: 6px; font: inherit; }
+      .g { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+    </style>
+  </head>
+  <body>
+    <div class="pane" id="editor"></div>
+    <div id="card"></div>
+    <script type="module">
+      import "../dist/graphwerk-card.js";
+      import { hass } from "./fake-hass.js";
+      customElements.define("ha-card", class extends HTMLElement {});
+      customElements.define("ha-form", class extends HTMLElement {
+        set data(v) { this._d = v; this.r(); } set schema(v) { this._s = v; this.r(); }
+        set computeLabel(f) { this._l = f; } set computeHelper(f) { this._h = f; }
+        r() { if (!this._s || !this._d) return; this.innerHTML = ""; this.append(...this._s.map((s) => this.field(s))); }
+        field(s) {
+          if (s.type === "grid") { const g = document.createElement("div"); g.className = "g"; g.append(...s.schema.map((x) => this.field(x))); return g; }
+          const w = document.createElement("label"); w.className = "f";
+          const v = this._d[s.name]; const sel = s.selector || {};
+          let input;
+          if (sel.select) { input = document.createElement("select"); for (const o of sel.select.options) { const op = new Option(o.label, o.value, false, o.value === v); input.add(op); } }
+          else if (sel.boolean) { input = document.createElement("input"); input.type = "checkbox"; input.checked = !!v; }
+          else { input = document.createElement("input"); input.value = v ?? ""; }
+          w.append(Object.assign(document.createElement("span"), { textContent: this._l?.(s) ?? s.name }), input);
+          const h = this._h?.(s); if (h) w.append(Object.assign(document.createElement("small"), { textContent: h }));
+          return w;
+        }
+      });
+      const params = new URLSearchParams(location.search);
+      const config = {
+        type: "custom:graphwerk-card",
+        header: { title: "Strompreis", show_states: true },
+        graph_span: "48h", span: { start: "day" }, now: { show: true },
+        update_delay: "2s",
+        series: [{ entity: "sensor.electricity_price", type: "column", unit: "ct/kWh", data_path: { attribute: "today", multiply: 100 } }, { entity: "sensor.temperature_outside" }],
+      };
+      const Card = customElements.get("graphwerk-card");
+      const editor = await Card.getConfigElement();
+      editor.hass = hass; editor.setConfig(config);
+      document.getElementById("editor").append(editor);
+      await editor.updateComplete;
+      if (params.get("tab")) { editor._tab = params.get("tab"); }
+      if (params.get("import")) { editor._importing = true; editor._importText = "type: custom:apexcharts-card\ngraph_span: 24h\nseries:\n  - entity: sensor.pv_power\n"; }
+      const card = document.createElement("graphwerk-card"); card.setConfig(config); card.hass = hass;
+      document.getElementById("card").append(card);
+      editor.addEventListener("config-changed", (e) => card.setConfig(e.detail.config));
+    </script>
+  </body>
+</html>
