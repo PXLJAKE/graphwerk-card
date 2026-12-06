@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildOption, DEFAULT_PALETTE, extendPoints, formatNumber, valueAt, type BuildContext, type SeriesInput } from "../src/chart/build";
+import { buildOption, DEFAULT_PALETTE, extendPoints, formatNumber, holdBeforeJumps, valueAt, type BuildContext, type SeriesInput } from "../src/chart/build";
 import { normalizeConfig } from "../src/config";
 import type { Point } from "../src/data/types";
 
@@ -147,5 +147,22 @@ describe("formatNumber", () => {
     expect(formatNumber(-0.3, 0, "de")).toBe("0");
     expect(formatNumber(-0, 1, "de")).toBe("0");
     expect(formatNumber(-1.26, 1, "de")).toBe("-1,3");
+  });
+});
+
+describe("holdBeforeJumps", () => {
+  const MIN = 60_000;
+  it("keeps the old value until shortly before a sudden jump after a quiet phase", () => {
+    const points: Point[] = [
+      [0, 21], [10 * MIN, 21.1], [20 * MIN, 21], [30 * MIN, 21.1],
+      [200 * MIN, 12], [201 * MIN, 12.5], [202 * MIN, 13],
+    ];
+    const out = holdBeforeJumps(points);
+    expect(out).toHaveLength(points.length + 1);
+    expect(out[4]).toEqual([199 * MIN, 21.1]);
+  });
+  it("leaves evenly spaced data untouched", () => {
+    const points: Point[] = [[0, 1], [MIN, 9], [2 * MIN, 1], [3 * MIN, 1.2], [4 * MIN, 1.1]];
+    expect(holdBeforeJumps(points)).toEqual(points);
   });
 });
