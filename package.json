@@ -1,0 +1,37 @@
+{
+  "name": "graphwerk-card",
+  "version": "0.0.0",
+  "description": "Modern chart card for Home Assistant dashboards, built on Apache ECharts.",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
+    "build": "npm run clean && rollup -c",
+    "watch": "rollup -c --watch",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "size": "node scripts/check-size.mjs",
+    "check": "npm run typecheck && npm run lint && npm test && npm run build && npm run size"
+  },
+  "dependencies": {
+    "echarts": "6.1.0",
+    "lit": "3.3.3"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@rollup/plugin-node-resolve": "16.0.3",
+    "@rollup/plugin-terser": "1.1.0",
+    "@rollup/plugin-typescript": "12.3.1",
+    "eslint": "10.16.0",
+    "rollup": "4.70.0",
+    "tslib": "2.9.1",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

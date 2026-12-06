@@ -1,0 +1,77 @@
+name: Release
+
+# A release is created automatically when a push to main changes the version in package.json
+# (in practice: when a release/vX.Y.Z pull request is merged). No version change, no release.
+# Versions with a hyphen (e.g. 0.1.0-beta.1) become pre-releases.
+# All files from dist/ are attached, because HACS downloads every .js file of the release
+# and the card loads its chart types and editor as separate files.
+on:
+  push:
+    branches: [main]
+    paths: [package.json]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Read version
+        id: version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "$version" = "0.0.0" ]; then
+            echo "Version 0.0.0 is the placeholder, nothing to release."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+
+      - name: Stop if release already exists
+        id: exists
+        if: steps.version.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists, nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check, test and build
+        if: steps.version.outputs.skip != 'true' && steps.exists.outputs.skip != 'true'
+        run: npm ci && npm run check
+
+      - name: Create release
+        if: steps.version.outputs.skip != 'true' && steps.exists.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          args=("$TAG" dist/*.js --target "$GITHUB_SHA" --title "$TAG" --generate-notes)
+          case "$VERSION" in *-*) args+=(--prerelease) ;; esac
+          gh release create "${args[@]}"
+
+      - name: Start HACS validation
+        if: steps.version.outputs.skip != 'true' && steps.exists.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run hacs.yml --ref main
