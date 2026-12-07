@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from "lit";
 import { ConfigError, normalizeConfig, type GraphwerkConfig, type SeriesConfig } from "./config";
 import type { ECharts } from "./chart/engine";
-import { loadChartModule } from "./chart/modules";
+import { loadChartModule, moduleKey } from "./chart/modules";
 import { buildOption, DEFAULT_PALETTE, formatNumber, valueAt, type SeriesInput, type Theme } from "./chart/build";
 import { calcUnit } from "./data/calc";
 import { parseDuration } from "./data/duration";
@@ -37,7 +37,9 @@ export class GraphwerkCard extends LitElement {
   private _loading = false;
   private _points: Point[][] = [];
   private _compare: Array<Point[] | undefined> = [];
+  private _bands: Array<{ min: Point[]; max: Point[] } | undefined> = [];
   private _zoom?: [number, number];
+  private _range: [number, number] = [0, 0];
   /** Range buttons: how many windows back (0 = the configured window) and a chosen window length. */
   private _shift = 0;
   private _span?: string;
@@ -145,6 +147,11 @@ export class GraphwerkCard extends LitElement {
     // Charts outside the screen (other view, collapsed section) are not drawn at all.
     this._visibility = new IntersectionObserver((entries) => {
       this._visible = entries.some((e) => e.isIntersecting);
+      // Moving dots would keep animating off screen; such a chart is rebuilt when it comes back.
+      if (!this._visible && this._chart && this._moduleFor === "flow-circles") {
+        this._chart.dispose();
+        this._chart = undefined;
+      }
       if (this._visible && (this._dirty || !this._chart)) this._scheduleChart(true);
     });
     this._visibility.observe(el);
@@ -170,12 +177,14 @@ export class GraphwerkCard extends LitElement {
     const [start, end] = this._window();
     const live = !this._shift;
     try {
-      const [points, compare] = await Promise.all([
+      const [points, compare, bands] = await Promise.all([
         Promise.all(config.series.map((s) => loadSeries(hass, this._dataConfig(config, s), start, end))),
         Promise.all(config.series.map((s) => this._loadCompare(hass, s, start, end))),
+        Promise.all(config.series.map((s) => this._loadBand(hass, config, s, start, end))),
       ]);
       if (token !== this._loadToken) return; // a newer config or reload won
       this._compare = compare;
+      this._bands = bands;
       this._points = live ? points.map((p, i) => appendLive(p, this._hass ?? hass, this._dataConfig(config, config.series[i]))) : points;
       this._error = undefined;
       this.requestUpdate(); // header values of attribute series
@@ -204,6 +213,31 @@ export class GraphwerkCard extends LitElement {
     void this._reload();
   }
 
+  /** Toolbar: zooms around the middle of what is visible. factor < 1 zooms in. */
+  private _zoomBy(factor: number): void {
+    const [start, end] = this._range;
+    const [from, to] = this._zoom ?? this._range;
+    const middle = (from + to) / 2;
+    const half = Math.max(60_000, ((to - from) / 2) * factor);
+    const next: [number, number] = [Math.max(start, middle - half), Math.min(end, middle + half)];
+    this._zoom = next[0] <= start && next[1] >= end ? undefined : next;
+    this._scheduleChart(true);
+  }
+
+  private _resetZoom(): void {
+    this._zoom = undefined;
+    this._scheduleChart(true);
+  }
+
+  /** Toolbar: saves the chart as a PNG image. */
+  private _saveImage(): void {
+    if (!this._chart) return;
+    const link = document.createElement("a");
+    link.href = this._chart.getDataURL({ type: "png", pixelRatio: 2, backgroundColor: this._theme().background });
+    link.download = `${(this._config?.header?.title ?? "graphwerk").replace(/[^\w\- äöüÄÖÜß]+/g, "").trim() || "graphwerk"}.png`;
+    link.click();
+  }
+
   private _pickSpan(span: string): void {
     this._span = span === this._config?.graph_span ? undefined : span;
     this._shift = 0;
@@ -216,6 +250,21 @@ export class GraphwerkCard extends LitElement {
     if (config.chart_type !== "heatmap") return s;
     const func = s.group_by?.func && s.group_by.func !== "raw" ? s.group_by.func : "avg";
     return { ...s, group_by: { func, duration: "1h", fill: "null" } };
+  }
+
+  /** Loads the lowest and highest value per time step for `band: true`. */
+  private async _loadBand(hass: HomeAssistant, config: GraphwerkConfig, s: SeriesConfig, start: number, end: number): Promise<{ min: Point[]; max: Point[] } | undefined> {
+    if (!s.band || (config.chart_type ?? "line") !== "line" || s.type === "column" || s.data_path || s.data_generator || s.calc) return undefined;
+    // Without an own step size the window is cut into about 48 steps of a round length.
+    const auto = [5, 10, 15, 30, 60, 120, 180, 360, 720, 1440].find((m) => (end - start) / (m * 60_000) <= 48) ?? 1440;
+    const load = (kind: "min" | "max") =>
+      loadSeries(hass, s.statistics ? { ...s, statistics: { ...s.statistics, type: kind } } : { ...s, group_by: { ...s.group_by, func: kind, duration: s.group_by?.duration ?? `${auto}min` } }, start, end);
+    try {
+      const [min, max] = await Promise.all([load("min"), load("max")]);
+      return { min, max };
+    } catch {
+      return undefined; // the band is decoration, the line still works without it
+    }
   }
 
   /** Loads the same series from an earlier period ("compare: 1d"), shifted into the current window. */
@@ -255,9 +304,9 @@ export class GraphwerkCard extends LitElement {
     if (!config || !hass || !el || this._points.length !== config.series.length) return;
     // Optional chart types must be registered before the chart instance is created,
     // otherwise ECharts does not run their layout. A chart created without them is rebuilt.
-    const chartType = config.chart_type ?? "line";
+    const chartType = moduleKey(config);
     if (this._moduleFor !== chartType) {
-      await loadChartModule(config.chart_type);
+      await loadChartModule(chartType);
       if (this._config !== config) return; // the config changed while loading
       this._moduleFor = chartType;
       this._chart?.dispose();
@@ -289,9 +338,14 @@ export class GraphwerkCard extends LitElement {
       unit: this._seriesUnit(s),
       points: this._points[i].filter((p) => p[0] >= start - 86_400_000 && p[0] <= end + 86_400_000),
       compare: this._compare[i],
+      band: this._bands[i],
     }));
-    const zoom = config.zoom ? this._zoom : undefined;
-    const option = buildOption(config, inputs, { start, end, now, theme: this._theme(), locale: this._locale(), zoom });
+    // The toolbar needs zooming, so it turns it on.
+    const drawn = config.toolbar && !config.zoom ? { ...config, zoom: true } : config;
+    const zoom = drawn.zoom ? this._zoom : undefined;
+    const motion = !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    this._range = [start, end];
+    const option = buildOption(drawn, inputs, { start, end, now, theme: this._theme(), locale: this._locale(), zoom, height: el.clientHeight, motion });
     this._chart.setOption(option, { notMerge: true, lazyUpdate: true });
   }
 
@@ -367,10 +421,22 @@ export class GraphwerkCard extends LitElement {
 
   private _nav() {
     const config = this._config!;
-    if (!config.range_buttons || !TIME_CHARTS.includes(config.chart_type ?? "line")) return nothing;
+    const timed = TIME_CHARTS.includes(config.chart_type ?? "line");
+    const range = !!config.range_buttons && timed;
+    if (!range && !config.toolbar) return nothing;
+    const de = this._locale().startsWith("de");
+    const zoomable = (config.chart_type ?? "line") === "line" || config.chart_type === "mirror";
+    const tools = config.toolbar
+      ? html`${zoomable
+            ? html`<button title=${de ? "Vergrößern" : "Zoom in"} @click=${() => this._zoomBy(0.5)}>+</button>
+                <button title=${de ? "Verkleinern" : "Zoom out"} @click=${() => this._zoomBy(2)}>−</button>
+                <button title=${de ? "Zoom zurücksetzen" : "Reset zoom"} @click=${() => this._resetZoom()}>⟲</button>`
+            : nothing}
+          <button title=${de ? "Als Bild speichern" : "Save as image"} @click=${() => this._saveImage()}>⤓</button>`
+      : nothing;
+    if (!range) return html`<div class="nav"><span class="spacer"></span>${tools}</div>`;
     const ranges = Array.isArray(config.range_buttons) ? config.range_buttons.filter((r) => parseDuration(r)) : [];
     const active = this._span ?? config.graph_span;
-    const de = this._locale().startsWith("de");
     return html`<div class="nav">
       <button title=${de ? "Früher" : "Earlier"} @click=${() => this._move(-1)}>‹</button>
       <button title=${de ? "Später" : "Later"} ?disabled=${this._shift >= 0} @click=${() => this._move(1)}>›</button>
@@ -380,6 +446,7 @@ export class GraphwerkCard extends LitElement {
         : nothing}
       <span class="spacer"></span>
       ${ranges.map((r) => html`<button class="chip ${r === active ? "active" : ""}" @click=${() => this._pickSpan(r)}>${r}</button>`)}
+      ${config.toolbar ? html`<span class="sep"></span>${tools}` : nothing}
     </div>`;
   }
 
@@ -449,6 +516,7 @@ export class GraphwerkCard extends LitElement {
     }
     .nav {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 4px;
       margin: 0 4px 6px;
@@ -458,10 +526,15 @@ export class GraphwerkCard extends LitElement {
     .nav .spacer {
       flex: 1;
     }
+    .nav .sep {
+      width: 6px;
+    }
     .nav .range {
+      white-space: nowrap;
       margin: 0 4px;
     }
     .nav button {
+      flex: none;
       min-width: 28px;
       height: 28px;
       padding: 0 8px;

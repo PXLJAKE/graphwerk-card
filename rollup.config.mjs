@@ -23,10 +23,11 @@ const banner =
   "see https://github.com/PXLJAKE/graphwerk-card/blob/main/NOTICE */";
 
 // Chart types that are only downloaded when a card uses them.
-const LAZY_CHARTS = ["pie", "gauge", "heatmap", "scatter", "sankey"];
+const LAZY_CHARTS = ["pie", "gauge", "heatmap", "scatter", "sankey", "lines"];
 const lazyChart = new RegExp(`echarts[\\\\/]lib[\\\\/]chart[\\\\/](${LAZY_CHARTS.join("|")})([\\\\/]|\\.js$)`);
-// The continuous colour scale is only used by heatmaps.
-const lazyPart = /echarts[\\/]lib[\\/]component[\\/](visualMapContinuous\.js|visualMap[\\/](Continuous\w+|installVisualMapContinuous)\.js)$/;
+// Parts only one optional chart type needs: the continuous colour scale (heatmap), marked areas (xy density), moving dots (flow circles).
+const lazyPart =
+  /echarts[\\/]lib[\\/](component[\\/](visualMapContinuous\.js|visualMap[\\/](Continuous\w+|installVisualMapContinuous)\.js|markArea\.js|marker[\\/](MarkArea\w+|installMarkArea)\.js)|chart[\\/]helper[\\/](Effect\w+|LargeLineDraw)\.js)$/;
 const isSharedEcharts = (id) => /node_modules[\\/](zrender|tslib|echarts)[\\/]/.test(id) && !lazyChart.test(id) && !lazyPart.test(id);
 
 const isCore = (id) =>

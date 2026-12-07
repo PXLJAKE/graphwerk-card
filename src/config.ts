@@ -52,6 +52,10 @@ export interface SeriesConfig extends SeriesDataConfig {
   /** Only for chart_type "gauge": start and end of the ring (default 0 to 100 % or the next round number). */
   min?: number;
   max?: number;
+  /** Pale band between the lowest and highest value of each time step (needs group_by or statistics for the step size). */
+  band?: boolean;
+  /** Chart area this series is drawn in: 1 (default) is the top one, 2 the one below, and so on. They share the time axis. */
+  panel?: number;
   /** Only for chart_type "flow": "in" = source, "out" = consumer. Without it the sign of the value decides. */
   flow?: "in" | "out";
 }
@@ -107,6 +111,14 @@ export interface GraphwerkConfig {
   /** Only for chart_type "flow": label of the node in the middle and of the unlisted remainder. */
   flow_hub?: string;
   flow_rest?: string;
+  /** Only for chart_type "flow": bands (default) or circles with moving dots. `flow_animation: false` stops the dots. */
+  flow_style?: "bands" | "circles";
+  flow_animation?: boolean;
+  /** Only for chart_type "xy": small histograms above and to the right, and a coloured density behind the dots. */
+  xy_histograms?: boolean;
+  xy_density?: boolean;
+  /** Buttons on the card: zoom in, zoom out, reset and save as image. Turns zooming on. */
+  toolbar?: boolean;
   /** Zoom with Ctrl + mouse wheel or two fingers, drag to move, double-click to reset. */
   zoom?: boolean;
   /**

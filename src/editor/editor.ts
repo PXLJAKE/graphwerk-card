@@ -107,6 +107,8 @@ export class GraphwerkCardEditor extends LitElement {
       line_style: s.line_style ?? (s.stroke_dash ? "dashed" : "solid"),
       extremas: !show.extremas ? "none" : typeof show.extremas === "string" && !show.extremas.includes("min") ? "max" : typeof show.extremas === "string" && !show.extremas.includes("max") ? "min" : "both",
       average: !!show.average,
+      band: !!s.band,
+      panel: String(s.panel ?? 1),
       compare: s.compare ?? "none",
       min: s.min,
       max: s.max,
@@ -209,6 +211,18 @@ export class GraphwerkCardEditor extends LitElement {
           { name: "average", selector: { boolean: {} } },
         ],
       },
+      ...(chart === "line"
+        ? [
+            {
+              type: "grid",
+              name: "",
+              schema: [
+                ...(s.type === "column" ? [] : [{ name: "band", selector: { boolean: {} } }]),
+                { name: "panel", selector: select([["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"]]) },
+              ],
+            },
+          ]
+        : []),
       {
         type: "grid",
         name: "",
@@ -249,6 +263,8 @@ export class GraphwerkCardEditor extends LitElement {
       // The simple line style replaces a dash length taken over from apexcharts-card.
       ...(v.line_style && v.line_style !== (s.line_style ?? (s.stroke_dash ? "dashed" : "solid")) ? { stroke_dash: undefined } : {}),
       compare: !v.compare || v.compare === "none" ? undefined : v.compare,
+      band: v.band ? true : undefined,
+      panel: v.panel && v.panel !== "1" ? Number(v.panel) : undefined,
       // Several steps written in YAML are kept as long as the first one stays the same.
       ...(v.calc === (normalizeCalc(s.calc)[0]?.type ?? "none") && v.calc_window === normalizeCalc(s.calc)[0]?.window
         ? {}
@@ -370,9 +386,25 @@ export class GraphwerkCardEditor extends LitElement {
         : nothing}
       ${current === "flow"
         ? this._form(
-            [{ type: "grid", name: "", schema: [{ name: "flow_hub", selector: { text: {} } }, { name: "flow_rest", selector: { text: {} } }] }],
-            { flow_hub: this._config.flow_hub, flow_rest: this._config.flow_rest },
-            (v) => this._emit(setPath(setPath(this._config, "flow_hub", v.flow_hub || undefined), "flow_rest", v.flow_rest || undefined)),
+            [
+              { name: "flow_style", selector: select([["bands", this.t.o.flow_bands], ["circles", this.t.o.flow_circles]]) },
+              { type: "grid", name: "", schema: [{ name: "flow_hub", selector: { text: {} } }, ...(this._config.flow_style === "circles" ? [{ name: "flow_animation", selector: { boolean: {} } }] : [{ name: "flow_rest", selector: { text: {} } }])] },
+            ],
+            { flow_style: this._config.flow_style ?? "bands", flow_hub: this._config.flow_hub, flow_rest: this._config.flow_rest, flow_animation: this._config.flow_animation !== false },
+            (v) => {
+              let c = setPath(this._config, "flow_style", v.flow_style === "circles" ? "circles" : undefined);
+              c = setPath(c, "flow_hub", v.flow_hub || undefined);
+              c = setPath(c, "flow_rest", v.flow_rest || undefined);
+              c = setPath(c, "flow_animation", v.flow_animation === false ? false : undefined);
+              this._emit(c);
+            },
+          )
+        : nothing}
+      ${current === "xy"
+        ? this._form(
+            [{ type: "grid", name: "", schema: [{ name: "xy_histograms", selector: { boolean: {} } }, { name: "xy_density", selector: { boolean: {} } }] }],
+            { xy_histograms: !!this._config.xy_histograms, xy_density: !!this._config.xy_density },
+            (v) => this._emit(setPath(setPath(this._config, "xy_histograms", v.xy_histograms || undefined), "xy_density", v.xy_density || undefined)),
           )
         : nothing}`;
   }
@@ -427,6 +459,7 @@ export class GraphwerkCardEditor extends LitElement {
       height: this._config.height,
       palette: this._config.palette ?? "style",
       zoom: !!this._config.zoom,
+      toolbar: !!this._config.toolbar,
     };
     const palettes = ["modern", "energy", "muted", "ocean", "sunset", "forest", "pastel", "accessible"] as const;
     return html`${this._form(
@@ -437,7 +470,7 @@ export class GraphwerkCardEditor extends LitElement {
         { type: "grid", name: "", schema: [{ name: "show_states", selector: { boolean: {} } }, { name: "colorize_states", selector: { boolean: {} } }] },
         { type: "grid", name: "", schema: [{ name: "legend", selector: select([["auto", o.auto], ["show", o.show], ["hide", o.hide]]) }, { name: "height", selector: { number: { mode: "box", min: 80, max: 1000, unit_of_measurement: "px" } } }] },
         { type: "grid", name: "", schema: [{ name: "now_show", selector: { boolean: {} } }, ...(data.now_show ? [{ name: "now_label", selector: { text: {} } }] : [])] },
-        { name: "zoom", selector: { boolean: {} } },
+        { type: "grid", name: "", schema: [{ name: "zoom", selector: { boolean: {} } }, { name: "toolbar", selector: { boolean: {} } }] },
       ],
       data,
       (v) => {
@@ -451,6 +484,7 @@ export class GraphwerkCardEditor extends LitElement {
         c = setPath(c, "height", v.height || undefined);
         c = setPath(c, "palette", !v.palette || v.palette === "style" ? undefined : v.palette);
         c = setPath(c, "zoom", v.zoom || undefined);
+        c = setPath(c, "toolbar", v.toolbar || undefined);
         this._emit(c);
       },
     )}

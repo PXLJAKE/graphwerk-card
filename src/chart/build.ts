@@ -24,6 +24,8 @@ export interface SeriesInput {
   points: Point[];
   /** Same series from an earlier period, already shifted into the current window. */
   compare?: Point[];
+  /** Lowest and highest value per time step, drawn as a pale band around the line. */
+  band?: { min: Point[]; max: Point[] };
 }
 
 export interface BuildContext {
@@ -34,6 +36,10 @@ export interface BuildContext {
   locale: string;
   /** Visible time range while the user has zoomed in. */
   zoom?: [number, number];
+  /** Height of the chart area in pixels (needed to place several panels). */
+  height?: number;
+  /** False when the user prefers reduced motion: no moving dots. */
+  motion?: boolean;
 }
 
 // Calm, modern colours that work on light and dark themes.
@@ -251,6 +257,7 @@ export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx:
       name: input.name,
       data,
       color,
+      __panel: s.panel ?? 1,
       yAxisIndex: axisIndex(s.yaxis_id),
       ...(config.stacked ? { stack: `stack-${axisIndex(s.yaxis_id)}` } : {}),
     };
@@ -338,6 +345,7 @@ export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx:
         data: input.compare,
         color,
         yAxisIndex: axisIndex(s.yaxis_id),
+        __panel: s.panel ?? 1,
         showSymbol: false,
         smooth: s.curve === "smooth" ? 0.4 : false,
         smoothMonotone: "x",
@@ -347,6 +355,36 @@ export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx:
         z: 1,
         lineStyle: { width: 1.5, type: [4, 4], opacity: 0.45 },
         tooltip: { show: false },
+      });
+    }
+    // Band between the lowest and highest value of each time step: an invisible base line
+    // plus the difference stacked on top of it, filled with the series colour.
+    if (input.band?.min.length && input.band.max.length) {
+      const top = new Map(input.band.max.map(([t, v]) => [t, v]));
+      const part = {
+        type: "line",
+        yAxisIndex: axisIndex(s.yaxis_id),
+        __panel: s.panel ?? 1,
+        stack: `band-${index}`,
+        stackStrategy: "all",
+        showSymbol: false,
+        silent: true,
+        z: 1,
+        lineStyle: { opacity: 0 },
+        tooltip: { show: false },
+        smooth: s.curve === "smooth" ? 0.4 : false,
+        smoothMonotone: "x",
+      };
+      series.push({ ...part, name: `${input.name} ▁`, data: input.band.min });
+      series.push({
+        ...part,
+        name: `${input.name} ▔`,
+        color,
+        areaStyle: { color: hexToRgba(color, 0.18) },
+        data: input.band.min.map(([t, low]) => {
+          const high = top.get(t);
+          return [t, low === null || high === null || high === undefined ? null : high - low];
+        }),
       });
     }
   });
@@ -378,6 +416,7 @@ export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx:
       type: "line",
       data: anchors,
       yAxisIndex: axis,
+      __marks: true,
       silent: true,
       showSymbol: false,
       lineStyle: { opacity: 0 },
@@ -391,7 +430,7 @@ export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx:
   const units = new Map(inputs.map((i) => [i.name, i]));
   const timeFormat = new Intl.DateTimeFormat(locale, { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
-  return {
+  return splitPanels({
     animation: true,
     animationDuration: 300,
     animationDurationUpdate: 0,
@@ -475,5 +514,75 @@ export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx:
       splitLine: { show: preset.gridLines, lineStyle: { color: theme.divider, type: "dashed", opacity: 0.6 } },
     })),
     series,
+  }, ctx);
+}
+
+/**
+ * Series with `panel: 2`, `panel: 3`, … get their own chart area below the first one.
+ * All panels share the time axis: zoom, the pointer and the tooltip move together.
+ */
+function splitPanels(option: Option, ctx: BuildContext): Option {
+  const series = option.series as Option[];
+  const panels = [...new Set(series.filter((s) => !s.__marks).map((s) => s.__panel as number))].sort((a, b) => a - b);
+  if (panels.length < 2) {
+    for (const s of series) {
+      delete s.__panel;
+      delete s.__marks;
+    }
+    return option;
+  }
+
+  const base = option.grid as { top: number; bottom: number };
+  const height = ctx.height && ctx.height > 0 ? ctx.height : 300;
+  const gap = 22;
+  const labels = 20; // time labels below the last panel
+  const each = Math.max(40, (height - base.top - base.bottom - labels - gap * (panels.length - 1)) / panels.length);
+  const yAxes = option.yAxis as Option[];
+  const hasRight = yAxes.some((y) => y.position === "right" && y.show !== false);
+  const grid = panels.map((_, p) => ({ left: 44, right: hasRight ? 44 : 10, top: base.top + p * (each + gap), height: each }));
+  const xAxis = panels.map((_, p) => {
+    const x = option.xAxis as Option;
+    return { ...x, gridIndex: p, axisLabel: { ...(x.axisLabel as Option), show: p === panels.length - 1 } };
+  });
+
+  const yAxis: Option[] = [];
+  const axisOf = new Map<string, number>();
+  const axisFor = (panel: number, original: number): number => {
+    const key = `${panel}|${original}`;
+    if (!axisOf.has(key)) {
+      axisOf.set(key, yAxis.length);
+      yAxis.push({ ...yAxes[original], gridIndex: panel, splitNumber: each < 110 ? 2 : 4 });
+    }
+    return axisOf.get(key)!;
+  };
+  const out: Option[] = [];
+  for (const s of series) {
+    const { __panel, __marks, ...rest } = s;
+    const original = (rest.yAxisIndex as number) ?? 0;
+    if (!__marks) {
+      const p = Math.max(0, panels.indexOf(__panel as number));
+      out.push({ ...rest, xAxisIndex: p, yAxisIndex: axisFor(p, original), ...(rest.stack ? { stack: `${rest.stack as string}-p${p}` } : {}) });
+      continue;
+    }
+    // The "now" line crosses every panel; limit lines stay in the first one.
+    const mark = rest.markLine as { data: Option[] };
+    panels.forEach((_, p) => {
+      const data = mark.data.filter((m) => p === 0 || m.xAxis !== undefined);
+      if (data.length) out.push({ ...rest, data: p === 0 ? rest.data : [], xAxisIndex: p, yAxisIndex: axisFor(p, p === 0 ? original : 0), markLine: { ...mark, data } });
+    });
+  }
+  // Columns start at zero; that must not flatten the lines of the other panels.
+  yAxis.forEach((axis, i) => {
+    axis.scale = !out.some((s) => s.yAxisIndex === i && s.type === "bar");
+  });
+  const zoom = option.dataZoom as Option[] | undefined;
+  return {
+    ...option,
+    grid,
+    xAxis,
+    yAxis,
+    series: out,
+    axisPointer: { link: [{ xAxisIndex: "all" }] },
+    ...(zoom ? { dataZoom: zoom.map((z) => ({ ...z, xAxisIndex: panels.map((_, p) => p) })) } : {}),
   };
 }

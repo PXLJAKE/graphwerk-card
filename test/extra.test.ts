@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildOption, DEFAULT_PALETTE, type BuildContext, type SeriesInput } from "../src/chart/build";
-import { flowSides, niceCeil, pairSeries, timeShare } from "../src/chart/extra";
+import { countBins, flowSides, niceCeil, pairSeries, timeShare } from "../src/chart/extra";
 import { normalizeConfig } from "../src/config";
 import { translateApex } from "../src/apex/translate";
 import type { Point } from "../src/data/types";
@@ -97,6 +97,63 @@ describe("chart types", () => {
 
   it("flow without any power draws nothing instead of failing", () => {
     expect(build("flow", [{ name: "Sun", points: [[H, 0]] }]).series).toEqual([]);
+  });
+});
+
+describe("0.6.0 views", () => {
+  it("countBins counts values per range", () => {
+    expect(countBins([0, 1, 2, 9, 10], 0, 10, 2)).toEqual([3, 2]);
+  });
+
+  it("flow circles: one line per series, idle ones without moving dots, total in the middle", () => {
+    const o = build("flow", [{ name: "Sun", points: [[H, 3]] }, { name: "Grid", flow: "in", points: [[H, 0]] }, { name: "House", flow: "out", points: [[H, 2]] }], { flow_style: "circles" });
+    const lines = o.series.filter((s) => s.type === "lines") as Array<{ effect: { show: boolean } }>;
+    expect(lines.map((l) => l.effect.show)).toEqual([true, false, true]);
+    const nodes = o.series.find((s) => s.type === "scatter") as { data: Array<{ label: { formatter: () => string } }> };
+    expect(nodes.data).toHaveLength(4);
+    expect(nodes.data[3].label.formatter()).toContain("3");
+  });
+
+  it("flow circles respect reduced motion", () => {
+    const config = normalizeConfig({ type: "x", chart_type: "flow", flow_style: "circles", series: [{ entity: "sensor.a" }] });
+    const o = buildOption(config, [{ cfg: config.series[0], name: "A", unit: "W", points: [[H, 5]] }], { ...ctx, motion: false }) as { series: Array<{ type: string; effect?: { show: boolean } }> };
+    expect(o.series[0].effect?.show).toBe(false);
+  });
+
+  it("xy with histograms and density adds two bar series and coloured cells", () => {
+    const o = build("xy", [{ name: "Outside", points: [[0, 1], [12 * H, 3]] }, { name: "Heating", points: [[0, 6], [12 * H, 4]] }], { xy_histograms: true, xy_density: true });
+    expect(o.series.map((s) => s.type)).toEqual(["scatter", "bar", "bar"]);
+    expect((o.series[0].markArea as { data: unknown[] }).data.length).toBeGreaterThan(0);
+    expect(o.grid).toHaveLength(3);
+  });
+
+  it("band: invisible base plus the difference on top", () => {
+    const config = normalizeConfig({ type: "x", series: [{ entity: "sensor.a", band: true }] });
+    const o = buildOption(config, [{ cfg: config.series[0], name: "A", unit: "°C", points: [[0, 5], [H, 6]], band: { min: [[0, 4], [H, 5]], max: [[0, 7], [H, 6.5]] } }], ctx) as { series: Array<{ data: Point[]; stack?: string }> };
+    expect(o.series).toHaveLength(3);
+    expect(o.series[1].data).toEqual([[0, 4], [H, 5]]);
+    expect(o.series[2].data).toEqual([[0, 3], [H, 1.5]]);
+    expect(o.series[1].stack).toBe(o.series[2].stack);
+  });
+
+  it("panels: one grid and time axis per panel, zoom covers all", () => {
+    const config = normalizeConfig({ type: "x", zoom: true, now: { show: true }, series: [{ entity: "sensor.a" }, { entity: "sensor.b", panel: 2, type: "column" }] });
+    const inputs: SeriesInput[] = config.series.map((cfg, i) => ({ cfg, name: `S${i}`, unit: "", points: [[H, 1], [2 * H, 2]] }));
+    const o = buildOption(config, inputs, { ...ctx, height: 300 }) as { grid: unknown[]; xAxis: unknown[]; yAxis: Array<{ gridIndex: number; scale: boolean }>; series: Array<Record<string, unknown>>; dataZoom: Array<{ xAxisIndex: number[] }> };
+    expect(o.grid).toHaveLength(2);
+    expect(o.xAxis).toHaveLength(2);
+    expect(o.yAxis.map((y) => [y.gridIndex, y.scale])).toEqual([[0, true], [1, false]]);
+    expect(o.series.slice(0, 2).map((s) => s.xAxisIndex)).toEqual([0, 1]);
+    // The "now" line is drawn in both panels.
+    expect(o.series.filter((s) => s.markLine)).toHaveLength(2);
+    expect(o.dataZoom[0].xAxisIndex).toEqual([0, 1]);
+    expect(o.series.some((s) => "__panel" in s)).toBe(false);
+  });
+
+  it("a single panel leaves the option as it was", () => {
+    const o = build("line", [{ name: "A", points: [[H, 1]] }]);
+    expect(Array.isArray(o.grid)).toBe(false);
+    expect(o.series.some((s) => "__panel" in s || "__marks" in s)).toBe(false);
   });
 });
 

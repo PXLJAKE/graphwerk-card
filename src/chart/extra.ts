@@ -310,13 +310,17 @@ export function buildXyOption(config: GraphwerkConfig, inputs: SeriesInput[], ct
     nameLocation: "middle",
     nameTextStyle: { color: theme.secondaryText },
     axisLine: { lineStyle: { color: theme.divider } },
-    axisLabel: { color: theme.secondaryText, formatter: (v: number) => formatNumber(v, input.cfg.float_precision, locale) },
+    axisLabel: { color: theme.secondaryText, showMinLabel: false, showMaxLabel: false, formatter: (v: number) => formatNumber(v, input.cfg.float_precision, locale) },
     splitLine: { lineStyle: { color: theme.divider, type: "dashed", opacity: 0.6 } },
   });
+  const pairs = yItems.map((item) => pairSeries(xItem.input.points, item.input.points, ctx.start, end));
+  const extras = config.xy_histograms || config.xy_density ? xyExtras(config, pairs, xItem.color, yItems[0].color) : undefined;
+  const bottom = showLegend ? 52 : 26;
   return {
     textStyle: { fontFamily: theme.fontFamily ?? "sans-serif" },
     animation: false,
-    grid: { left: 30, right: 10, top: 12, bottom: showLegend ? 52 : 26, containLabel: true },
+    // With histograms all three areas need the same fixed edges, so their bars line up with the dots.
+    grid: [extras?.margins ? { left: 54, right: "17%", top: "20%", bottom: bottom + 24 } : { left: 30, right: 10, top: 12, bottom, containLabel: true }, ...(extras?.grids(bottom + 24) ?? [])],
     legend: { show: showLegend, bottom: 0, icon: "circle", itemWidth: 8, itemHeight: 8, textStyle: { color: theme.secondaryText } },
     tooltip: {
       ...tooltipBase(ctx),
@@ -326,16 +330,91 @@ export function buildXyOption(config: GraphwerkConfig, inputs: SeriesInput[], ct
         return `${xItem.input.name}: <b>${formatNumber(p.value[0], xItem.input.cfg.float_precision, locale)}${unitOf(xItem.input)}</b><br>${yItem.input.name}: <b>${formatNumber(p.value[1], yItem.input.cfg.float_precision, locale)}${unitOf(yItem.input)}</b>`;
       },
     },
-    xAxis: { ...axis(`${xItem.input.name}${xItem.input.unit ? ` (${xItem.input.unit})` : ""}`, xItem.input), nameGap: 26 },
-    yAxis: { ...axis(yItems.length === 1 ? `${yItems[0].input.name}${yItems[0].input.unit ? ` (${yItems[0].input.unit})` : ""}` : "", yItems[0].input), nameGap: 38 },
-    series: yItems.map((item) => ({
-      type: "scatter",
-      name: item.input.name,
-      color: item.color,
-      symbolSize: 6,
-      itemStyle: { opacity: item.input.cfg.opacity ?? 0.55 },
-      data: pairSeries(xItem.input.points, item.input.points, ctx.start, end),
-    })),
+    xAxis: [{ ...axis(`${xItem.input.name}${xItem.input.unit ? ` (${xItem.input.unit})` : ""}`, xItem.input), nameGap: 26, ...(extras ? { min: extras.x[0], max: extras.x[1] } : {}) }, ...(extras?.xAxes ?? [])],
+    yAxis: [
+      { ...axis(yItems.length === 1 ? `${yItems[0].input.name}${yItems[0].input.unit ? ` (${yItems[0].input.unit})` : ""}` : "", yItems[0].input), nameGap: 38, ...(extras ? { min: extras.y[0], max: extras.y[1] } : {}) },
+      ...(extras?.yAxes ?? []),
+    ],
+    series: [
+      ...yItems.map((item, i) => ({
+        type: "scatter",
+        name: item.input.name,
+        color: item.color,
+        symbolSize: extras?.density ? 4 : 6,
+        itemStyle: { opacity: item.input.cfg.opacity ?? 0.55 },
+        data: pairs[i],
+        ...(i === 0 && extras?.density ? { markArea: extras.density } : {}),
+      })),
+      ...(extras?.series ?? []),
+    ],
+  };
+}
+
+/** Counts how many values fall into each of `bins` equal ranges between min and max. */
+export function countBins(values: number[], min: number, max: number, bins: number): number[] {
+  const out = new Array<number>(bins).fill(0);
+  for (const v of values) out[max > min ? Math.min(bins - 1, Math.max(0, Math.floor(((v - min) / (max - min)) * bins))) : 0]++;
+  return out;
+}
+
+/** Histograms at the edges and the density behind the dots of an xy chart. */
+function xyExtras(config: GraphwerkConfig, pairs: Array<Array<[number, number]>>, xColor: string, yColor: string) {
+  const all = pairs.flat();
+  const range = (values: number[]): [number, number] => {
+    if (!values.length) return [0, 1];
+    const lo = Math.min(...values);
+    const hi = Math.max(...values);
+    const pad = (hi - lo || Math.abs(hi) || 1) * 0.05;
+    return [lo - pad, hi + pad];
+  };
+  const x = range(all.map((p) => p[0]));
+  const y = range(all.map((p) => p[1]));
+  const margins = !!config.xy_histograms;
+  const hidden = { show: false };
+  const BARS = 24;
+  const bar = (color: string) => ({ type: "bar", silent: true, barCategoryGap: "12%", itemStyle: { color: hexToRgba(color, 0.7), borderRadius: 1 }, tooltip: { show: false } });
+  const CELLS = 14;
+  let density: Option | undefined;
+  if (config.xy_density && pairs[0]?.length) {
+    const counts = new Array<number>(CELLS * CELLS).fill(0);
+    const cell = (v: number, [lo, hi]: [number, number]) => Math.min(CELLS - 1, Math.max(0, Math.floor(((v - lo) / (hi - lo)) * CELLS)));
+    for (const [px, py] of pairs[0]) counts[cell(py, y) * CELLS + cell(px, x)]++;
+    const most = Math.max(...counts);
+    const w = (x[1] - x[0]) / CELLS;
+    const h = (y[1] - y[0]) / CELLS;
+    density = {
+      silent: true,
+      animation: false,
+      label: { show: false },
+      data: counts.flatMap((count, i) => {
+        if (!count) return [];
+        const cx = x[0] + (i % CELLS) * w;
+        const cy = y[0] + Math.floor(i / CELLS) * h;
+        // Square root, so that rarely visited areas stay visible next to the hot spot.
+        return [[{ coord: [cx, cy], itemStyle: { color: hexToRgba(yColor, 0.06 + 0.5 * Math.sqrt(count / most)) } }, { coord: [cx + w, cy + h] }]];
+      }),
+    };
+  }
+  return {
+    x,
+    y,
+    margins,
+    density,
+    grids: (bottom: number): Option[] =>
+      margins
+        ? [
+            { left: 54, right: "17%", top: 6, height: "13%" },
+            { right: 6, width: "13%", top: "20%", bottom },
+          ]
+        : [],
+    xAxes: margins ? [{ type: "category", gridIndex: 1, ...hidden }, { type: "value", gridIndex: 2, ...hidden }] : [],
+    yAxes: margins ? [{ type: "value", gridIndex: 1, ...hidden }, { type: "category", gridIndex: 2, ...hidden }] : [],
+    series: margins
+      ? [
+          { ...bar(xColor), xAxisIndex: 1, yAxisIndex: 1, data: countBins(all.map((p) => p[0]), x[0], x[1], BARS) },
+          { ...bar(yColor), xAxisIndex: 2, yAxisIndex: 2, data: countBins(all.map((p) => p[1]), y[0], y[1], BARS) },
+        ]
+      : [],
   };
 }
 
@@ -359,7 +438,85 @@ export function flowSides(list: Array<{ name: string; value: number | null; flow
   return { ins, outs };
 }
 
+/**
+ * Flow as circles: sources on the left, consumers on the right, the total in the middle.
+ * Dots travel along the lines in the direction of the flow; more power means a thicker line and faster dots.
+ */
+function buildFlowCirclesOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx: BuildContext): Option {
+  const { theme, locale } = ctx;
+  const list = items(config, inputs, ctx);
+  const nodes = list.map((item) => {
+    const value = valueAt(item.input.points, ctx.now);
+    const side = item.input.cfg.flow ?? (value !== null && value < 0 ? "out" : "in");
+    // A fixed role only counts in its own direction, like in the band style.
+    const amount = value === null || (item.input.cfg.flow && value < 0) ? 0 : Math.abs(value);
+    return { item, side, amount };
+  });
+  const text = (input: SeriesInput | undefined, value: number) => `${formatNumber(value, input?.cfg.float_precision, locale)}${input ? unitOf(input) : ""}`;
+  const sum = (side: string) => nodes.filter((n) => n.side === side).reduce((a, n) => a + n.amount, 0);
+  const total = Math.max(sum("in"), sum("out"));
+  const place = (side: "in" | "out") => {
+    const group = nodes.filter((n) => n.side === side);
+    const step = Math.min(34, 84 / Math.max(1, group.length));
+    return group.map((n, k) => ({ ...n, x: side === "in" ? 13 : 87, y: 50 + (k - (group.length - 1) / 2) * step }));
+  };
+  const placed = [...place("in"), ...place("out")];
+  // Circles shrink when many of them share one side of a low card.
+  const most = Math.max(1, nodes.filter((n) => n.side === "in").length, nodes.filter((n) => n.side === "out").length);
+  const size = Math.round(Math.min(62, Math.max(38, ((ctx.height ?? 260) * Math.min(34, 84 / most)) / 100 - 8)));
+  const small = size < 54;
+  const motion = ctx.motion !== false && config.flow_animation !== false;
+  const label = (name: string, value: string) => ({ show: true, position: "inside", formatter: () => `{v|${value}}\n{n|${name}}`, rich: { v: { fontSize: small ? 10 : 12, fontWeight: 600, color: theme.text, lineHeight: small ? 12 : 15 }, n: { fontSize: small ? 9 : 10, color: theme.secondaryText, lineHeight: small ? 10 : 12 } } });
+  const hidden = { type: "value", min: 0, max: 100, show: false };
+  return {
+    textStyle: { fontFamily: theme.fontFamily ?? "sans-serif" },
+    animation: false,
+    grid: { left: 0, right: 0, top: 0, bottom: 0 },
+    xAxis: hidden,
+    yAxis: { ...hidden, inverse: true },
+    tooltip: { show: false },
+    series: [
+      ...placed.map((n) => {
+        const share = total ? n.amount / total : 0;
+        const active = n.amount > 0;
+        return {
+          type: "lines",
+          coordinateSystem: "cartesian2d",
+          silent: true,
+          z: 1,
+          zlevel: 1, // own canvas layer: the moving dots do not redraw the rest
+          lineStyle: { color: n.item.color, width: active ? 1.5 + 3.5 * share : 1, opacity: active ? 0.4 : 0.15, curveness: (n.side === "in" ? -1 : 1) * ((n.y - 50) / 220) },
+          effect: { show: motion && active, period: 4.5 - 2.5 * share, symbolSize: 5 + 3 * share, color: n.item.color, trailLength: 0.25 },
+          data: [{ coords: n.side === "in" ? [[n.x, n.y], [50, 50]] : [[50, 50], [n.x, n.y]] }],
+        };
+      }),
+      {
+        type: "scatter",
+        z: 3,
+        zlevel: 2,
+        silent: true,
+        symbol: "circle",
+        data: [
+          ...placed.map((n) => ({
+            value: [n.x, n.y],
+            symbolSize: size,
+            itemStyle: { color: theme.background, borderColor: n.item.color, borderWidth: 2.5, opacity: 1, borderType: n.amount > 0 ? "solid" : [3, 3] },
+            label: label(n.item.input.name, n.amount > 0 ? text(n.item.input, n.amount) : "–"),
+          })),
+          {
+            value: [50, 50],
+            symbolSize: Math.round(size * 1.25),
+            itemStyle: { color: theme.background, borderColor: theme.secondaryText, borderWidth: 3, opacity: 1 },
+            label: label(config.flow_hub ?? "", text(list[0]?.input, total)),
+          },
+        ],
+      },
+    ],
+  };
+}
+
 export function buildFlowOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx: BuildContext): Option {
+  if (config.flow_style === "circles") return buildFlowCirclesOption(config, inputs, ctx);
   const { theme, locale } = ctx;
   const list = items(config, inputs, ctx);
   const byName = new Map(list.map((item) => [item.input.name, item]));
