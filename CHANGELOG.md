@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), versions fol
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-07
+
 - Six new chart types, each in its own small file that is only downloaded when a card uses it:
   - `flow`: energy flow as bands from sources to consumers (solar, grid, battery, house, wallbox), with `flow: in | out` per series, `flow_hub` and `flow_rest`.
   - `gauge`: current value as a ring; several series give several rings (`min`, `max` per series). `radialBar` from apexcharts-card is taken over as `gauge`.
