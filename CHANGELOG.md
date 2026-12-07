@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), versions fol
 
 ## Unreleased
 
+## 0.6.1 - 2026-12-07
+
 - README with a gallery of all chart types: every example has a picture and the YAML to copy. The pictures are generated from the example data with `node scripts/readme.cjs`.
 - Heatmap: hours without a new value keep the last one instead of staying empty (solar power no longer leaves the night blank).
 - Grouped values (`group_by`) are no longer repeated into hours that have not started yet.
