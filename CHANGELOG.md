@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), versions fol
 
 ## Unreleased
 
+## 0.7.0 - 2026-12-07
+
 - Energy flow as circles: more values per circle (`flow_extra`), shown small below the live value, e.g. today's energy, the battery level, import and export. Live power and daily totals are visible at the same time.
 - Energy flow: `flow_threshold` treats small values as "nothing flows", so a few watts of standby at night neither move dots nor draw a band.
 
