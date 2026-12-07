@@ -5,6 +5,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), versions fol
 
 ## Unreleased
 
+- Six new chart types, each in its own small file that is only downloaded when a card uses it:
+  - `flow`: energy flow as bands from sources to consumers (solar, grid, battery, house, wallbox), with `flow: in | out` per series, `flow_hub` and `flow_rest`.
+  - `gauge`: current value as a ring; several series give several rings (`min`, `max` per series). `radialBar` from apexcharts-card is taken over as `gauge`.
+  - `heatmap`: days side by side, hours top to bottom, colour shows the value.
+  - `histogram`: how long a value stayed in which range, in percent of the time.
+  - `ranking`: current values as sorted bars.
+  - `xy`: one sensor against another as a scatter plot (first series horizontal).
+- All new types can be picked in the visual editor; series only show the fields that matter for the chosen type.
+- Text inside charts now uses the dashboard font everywhere.
+
 ## 0.3.0 - 2026-12-07
 
 - Zoom (`zoom: true`): Ctrl + mouse wheel or two fingers zoom, dragging moves, double-click resets. Plain scrolling keeps moving the dashboard.

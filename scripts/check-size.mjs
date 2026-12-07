@@ -5,7 +5,8 @@ import { gzipSync } from "node:zlib";
 // Entry file: loaded on every dashboard. Chunk: the largest lazily loaded file.
 // Total: everything a user downloads once after installing (all chart types + editor).
 const BUDGET_ENTRY_KB = 25;
-const BUDGET_CHUNK_KB = 200;
+// 210: the shared ECharts file also carries the helpers that the optional chart types have in common.
+const BUDGET_CHUNK_KB = 210;
 const BUDGET_TOTAL_KB = 450;
 
 const files = readdirSync("dist").filter((f) => f.endsWith(".js"));

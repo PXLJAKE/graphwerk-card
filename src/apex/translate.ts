@@ -54,6 +54,8 @@ const MAIN: Record<string, [ReportStatus, string?]> = {
   palette: [OK],
   zoom: [OK],
   lines: [OK],
+  flow_hub: [OK],
+  flow_rest: [OK],
 };
 
 const SERIES: Record<string, [ReportStatus, string?]> = {
@@ -83,8 +85,9 @@ const SERIES: Record<string, [ReportStatus, string?]> = {
   compare: [OK],
   fill_raw: [ADAPTED, "Lücken bleiben Lücken; mit group_by.fill lassen sie sich füllen."],
   time_delta: [UNSUPPORTED, "Kommt in einer späteren Version; offset verschiebt die ganze Reihe."],
-  min: [UNSUPPORTED, "Nur für radialBar, das kommt in einer späteren Version."],
-  max: [UNSUPPORTED, "Nur für radialBar, das kommt in einer späteren Version."],
+  min: [OK],
+  max: [OK],
+  flow: [OK],
   header_actions: [UNSUPPORTED, "Aktionen beim Tippen auf Werte kommen in einer späteren Version."],
 };
 
@@ -166,8 +169,8 @@ export function translateApex(raw: Obj): TranslateResult {
     report.push({ path: "chart_type", status: ADAPTED, note: "Wird als Linie gezeichnet; Streudiagramme kommen in einer späteren Version." });
     delete cfg.chart_type;
   } else if (raw.chart_type === "radialBar") {
-    report.push({ path: "chart_type", status: UNSUPPORTED, note: "radialBar kommt in einer späteren Version; bis dahin als Linie." });
-    delete cfg.chart_type;
+    report.push({ path: "chart_type", status: ADAPTED, note: "radialBar heißt in Graphwerk gauge (Ringe)." });
+    cfg.chart_type = "gauge";
   }
 
   // experimental.*

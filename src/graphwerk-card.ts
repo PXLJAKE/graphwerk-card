@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing } from "lit";
 import { ConfigError, normalizeConfig, type GraphwerkConfig, type SeriesConfig } from "./config";
 import type { ECharts } from "./chart/engine";
+import { loadChartModule } from "./chart/modules";
 import { buildOption, DEFAULT_PALETTE, formatNumber, valueAt, type SeriesInput, type Theme } from "./chart/build";
 import { parseDuration } from "./data/duration";
 import { appendLive, currentValue, loadSeries } from "./data/series";
@@ -41,7 +42,7 @@ export class GraphwerkCard extends LitElement {
   private _tick?: number;
   private _lastReload = 0;
   private _loadToken = 0;
-  private _pieLoaded = false;
+  private _moduleFor = "line";
 
   static async getConfigElement(): Promise<HTMLElement> {
     // The editor (and its YAML parser for the import) is only downloaded when someone edits a card.
@@ -159,12 +160,12 @@ export class GraphwerkCard extends LitElement {
     const [start, end] = computeWindow(config.graph_span, config.span);
     try {
       const [points, compare] = await Promise.all([
-        Promise.all(config.series.map((s) => loadSeries(hass, s, start, end))),
+        Promise.all(config.series.map((s) => loadSeries(hass, this._dataConfig(config, s), start, end))),
         Promise.all(config.series.map((s) => this._loadCompare(hass, s, start, end))),
       ]);
       if (token !== this._loadToken) return; // a newer config or reload won
       this._compare = compare;
-      this._points = points.map((p, i) => appendLive(p, this._hass ?? hass, config.series[i]));
+      this._points = points.map((p, i) => appendLive(p, this._hass ?? hass, this._dataConfig(config, config.series[i])));
       this._error = undefined;
       this.requestUpdate(); // header values of attribute series
     } catch (e) {
@@ -173,6 +174,13 @@ export class GraphwerkCard extends LitElement {
     }
     this._loading = false;
     this._scheduleChart(true);
+  }
+
+  /** A heatmap needs exactly one value per hour, whatever the series says. */
+  private _dataConfig(config: GraphwerkConfig, s: SeriesConfig): SeriesConfig {
+    if (config.chart_type !== "heatmap") return s;
+    const func = s.group_by?.func && s.group_by.func !== "raw" ? s.group_by.func : "avg";
+    return { ...s, group_by: { func, duration: "1h", fill: "null" } };
   }
 
   /** Loads the same series from an earlier period ("compare: 1d"), shifted into the current window. */
@@ -212,10 +220,11 @@ export class GraphwerkCard extends LitElement {
     if (!config || !hass || !el || this._points.length !== config.series.length) return;
     // Optional chart types must be registered before the chart instance is created,
     // otherwise ECharts does not run their layout. A chart created without them is rebuilt.
-    const needsPie = config.chart_type === "pie" || config.chart_type === "donut";
-    if (needsPie && !this._pieLoaded) {
-      await import("./chart/pie-module");
-      this._pieLoaded = true;
+    const chartType = config.chart_type ?? "line";
+    if (this._moduleFor !== chartType) {
+      await loadChartModule(config.chart_type);
+      if (this._config !== config) return; // the config changed while loading
+      this._moduleFor = chartType;
       this._chart?.dispose();
       this._chart = undefined;
     }
@@ -280,6 +289,7 @@ export class GraphwerkCard extends LitElement {
       divider: v("--divider-color", "rgba(127,127,127,.25)"),
       background: v("--card-background-color", v("--ha-card-background", "#fff")),
       palette: DEFAULT_PALETTE,
+      fontFamily: style.fontFamily || undefined,
     };
   }
 
