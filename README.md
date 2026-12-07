@@ -3,28 +3,32 @@
 Modern chart card for Home Assistant dashboards, built on [Apache ECharts](https://echarts.apache.org/).
 A successor for the archived `apexcharts-card`: your existing YAML keeps working after changing the card type.
 
-> **Early version.** Graphwerk is in early testing. The visual editor follows in version 0.2.0.
-
 ![Graphwerk cards in the light theme (example data)](docs/images/overview-light.png)
 
-## Features
+## What it can do
 
-- **Line, area, column, stacked and step charts**, several y axes, "now" line
-- **Past and future in one chart**: electricity prices (Tibber, Nordpool, EPEX), PV forecasts (Solcast, Forecast.Solar) straight from attributes, no JavaScript needed
-- **Donut and pie** for current values, **mirror charts** (e.g. grid import above, export below)
-- **Thresholds**: colours change with the value (cheap green, expensive red)
-- **Style presets** `modern`, `minimal`, `energy`; follows the Home Assistant light and dark theme
-- **Light on resources**: small entry file, ECharts and chart types load only when needed, charts off screen are not drawn, cards with the same sensor share one request
+- **16 kinds of charts in one card**: lines, areas, columns, stacked, mirrored, donut, pie, gauge, rings, ranking, heatmap, histogram, scatter, energy flow as bands or as circles, and several charts below each other on one time axis
+- **Past and future in one chart**: electricity prices (Tibber, Nordpool, EPEX) and solar forecasts (Solcast, Forecast.Solar) straight from attributes, no JavaScript needed
+- **Calculations without code**: moving average, change per hour, running total, power to energy, trend line, band from lowest to highest
+- **Marks and comparison**: highest and lowest value, average, limit lines, "now" line, the same series from yesterday or last week
+- **Controls on the card**: page to earlier periods, switch the time range, zoom, save as image
+- **Visual editor** in German and English, where every option is explained in one plain sentence
+- **Takes over apexcharts-card configs**: change the card type or paste the YAML into the editor and get a short report of what was adapted
+- **Light on resources**: the card itself is about 25 KB (gzip), ECharts and each chart type load only when a card on screen needs them, charts off screen are not drawn, cards with the same sensor share one request
 
 ![Graphwerk cards in the dark theme (example data)](docs/images/overview-dark.png)
 
+All images on this page are drawn from example data.
+
 ## Installation
 
-1. Open **HACS** in Home Assistant.
+1. Open **HACS** in Home Assistant (since Home Assistant 2026.11: **Settings → Marketplace**).
 2. Menu (⋮) → **Custom repositories** → add `https://github.com/PXLJAKE/graphwerk-card`, type **Dashboard**.
 3. Search for **Graphwerk**, download it and reload the browser.
 
-## Usage
+## Quick start
+
+Add a card to your dashboard, search for **Graphwerk** and pick your sensors in the visual editor. Or in YAML:
 
 ```yaml
 type: custom:graphwerk-card
@@ -38,7 +42,97 @@ series:
   - entity: sensor.outside_temperature
 ```
 
-Electricity price today and tomorrow from an attribute list:
+## Examples
+
+Every example shows the card and the YAML behind it. Replace the entity names with your own sensors.
+
+<!-- examples:start -->
+
+### Lines, areas and columns
+
+#### Lines with current values
+
+The simplest card: one line per sensor, the current values on top.
+
+<img src="docs/images/examples/lines.png" alt="Lines with current values (example data)" width="460">
+
+<details>
+<summary>YAML</summary>
+
+```yaml
+type: custom:graphwerk-card
+graph_span: 48h
+header:
+  show: true
+  title: Temperatures
+  show_states: true
+  colorize_states: true
+all_series_config:
+  curve: smooth
+series:
+  - entity: sensor.temperature_living
+    name: Living room
+  - entity: sensor.temperature_bedroom
+    name: Bedroom
+  - entity: sensor.temperature_office
+    name: Office
+```
+
+</details>
+
+#### Area, line and a second axis
+
+Sensors with very different values (kW and %) each get their own axis.
+
+<img src="docs/images/examples/two-axes.png" alt="Area, line and a second axis (example data)" width="460">
+
+<details>
+<summary>YAML</summary>
+
+```yaml
+type: custom:graphwerk-card
+graph_span: 24h
+span:
+  start: day
+now:
+  show: true
+header:
+  show: true
+  title: Solar and battery
+  show_states: true
+  colorize_states: true
+yaxis:
+  - id: power
+    min: 0
+  - id: level
+    min: 0
+    max: 100
+    opposite: true
+series:
+  - entity: sensor.pv_power
+    name: Solar
+    type: area
+    color: '#f59e0b'
+    yaxis_id: power
+    extend_to: now
+  - entity: sensor.battery_soc
+    name: Battery
+    color: '#22c55e'
+    curve: smooth
+    yaxis_id: level
+    extend_to: now
+```
+
+</details>
+
+#### Prices today and tomorrow, coloured by value
+
+Future values come straight from an attribute list (`data_path`), no JavaScript needed. Colours change at the thresholds, a limit line marks the personal price limit.
+
+<img src="docs/images/examples/prices.png" alt="Prices today and tomorrow, coloured by value (example data)" width="460">
+
+<details>
+<summary>YAML</summary>
 
 ```yaml
 type: custom:graphwerk-card
@@ -47,21 +141,902 @@ span:
   start: day
 now:
   show: true
+  label: now
+header:
+  show: true
+  title: Electricity price
+  show_states: true
+lines:
+  - value: 30
+    label: limit 30 ct
+    color: '#ef4444'
 series:
   - entity: sensor.electricity_price
-    type: column
     unit: ct/kWh
+    float_precision: 1
+    name: Price
+    type: column
+    color: '#22c55e'
+    color_threshold:
+      - value: 26
+        color: '#f59e0b'
+      - value: 30
+        color: '#ef4444'
     data_path:
-      attribute: today   # list of {startsAt, total}; keys are detected automatically
-      multiply: 100      # EUR → ct
+      attribute: prices
+      multiply: 100
+    group_by:
+      func: avg
+      duration: 1h
+    show:
+      in_header: before_now
 ```
 
-### Coming from apexcharts-card
+</details>
 
-Change `type: custom:apexcharts-card` to `type: custom:graphwerk-card`. Most options work unchanged,
-including `series`, `graph_span`, `span`, `group_by`, `statistics`, `yaxis`, `now`, `header`,
-`data_generator`, `transform` and `color_threshold`. Options that Graphwerk handles differently
-(`apex_config`, `brush`, …) are ignored without breaking the card.
+#### Stacked
+
+`stacked: true` puts the series on top of each other, so the upper edge is the total.
+
+<img src="docs/images/examples/stacked.png" alt="Stacked (example data)" width="460">
+
+<details>
+<summary>YAML</summary>
+
+```yaml
+type: custom:graphwerk-card
+stacked: true
+graph_span: 24h
+header:
+  show: true
+  title: Who uses the power
+all_series_config:
+  type: column
+  group_by:
+    func: avg
+    duration: 1h
+series:
+  - entity: sensor.house_power
+    name: House
+  - entity: sensor.heating_power
+    name: Heat pump
+  - entity: sensor.wallbox_power
+    name: Wallbox
+```
+
+</details>
+
+#### Mirrored
+
+`chart_type: mirror` draws one series above the zero line and the other below, e.g. grid import and export.
+
+<img src="docs/images/examples/mirror.png" alt="Mirrored (example data)" width="460">
+
+<details>
+<summary>YAML</summary>
+
+```yaml
+type: custom:graphwerk-card
+chart_type: mirror
+graph_span: 48h
+header:
+  show: true
+  title: 'Grid: import above, export below'
+all_series_config:
+  type: column
+  group_by:
+    func: avg
+    duration: 30min
+series:
+  - entity: sensor.grid_import
+    name: Import
+    side: top
+    color: '#ef4444'
+  - entity: sensor.grid_export
+    name: Export
+    side: bottom
+    color: '#22c55e'
+```
+
+</details>
+
+#### One value per day
+
+`group_by` summarises many readings into one value per period, here the highest and lowest temperature of each day.
+
+<img src="docs/images/examples/daily.png" alt="One value per day (example data)" width="460">
+
+<details>
+<summary>YAML</summary>
+
+```yaml
+type: custom:graphwerk-card
+graph_span: 14d
+span:
+  end: day
+header:
+  show: true
+  title: 'Outside: highest and lowest per day'
+series:
+  - entity: sensor.temperature_outside
+    name: Highest
+    type: column
+    color: '#f97316'
+    group_by:
+      func: max
+      duration: 1d
+  - entity: sensor.temperature_outside
+    name: Lowest
+    type: column
+    color: '#3b82f6'
+    group_by:
+      func: min
+      duration: 1d
+```
+
+</details>
+
+### Energy flow
+
+#### Energy distribution as circles
+
+Sources on the left, consumers on the right, the total in the middle. Dots travel in the direction of the flow; more power means a thicker line and faster dots. Sensors that change sign (grid, battery) switch sides on their own.
+
+<img src="docs/images/examples/flow-circles.png" alt="Energy distribution as circles (example data)" width="460">
+
+<details>
+<summary>YAML</summary>
+
+```yaml
+type: custom:graphwerk-card
+chart_type: flow
+flow_style: circles
+flow_hub: Total
+height: 250
+header:
+  show: true
+  title: Energy distribution
+all_series_config:
+  float_precision: 1
+series:
+  - entity: sensor.pv_power
+    name: Solar
+    flow: in
+    color: '#f59e0b'
+  - entity: sensor.grid_power
+    name: Grid
+    color: '#ef4444'
+  - entity: sensor.battery_power
+    name: Battery
+    color: '#22c55e'
+  - entity: sensor.house_power
+    name: House
+    flow: out
+    color: '#3b82f6'
+  - entity: sensor.heating_power
+    name: Heat pump
+    flow: out
+    color: '#14b8a6'
+  - entity: sensor.wallbox_power
+    name: Wallbox
+    flow: out
+    color: '#a855f7'
+```
+
+</details>
+
+#### Energy flow as bands
+
+The same data as bands: the width shows the share.
+
+<img src="docs/images/examples/flow-bands.png" alt="Energy flow as bands (example data)" width="460">
+
+<details>
+<summary>YAML</summary>
+
+```yaml
+type: custom:graphwerk-card
+chart_type: flow
+flow_rest: Other
+header:
+  show: true
+  title: Energy flow
+all_series_config:
+  float_precision: 1
+series:
+  - entity: sensor.pv_power
+    name: Solar
+    flow: in
+    color: '#f59e0b'
+  - entity: sensor.grid_power
+    name: Grid
+    color: '#ef4444'
+  - entity: sensor.battery_power
+    name: Battery
+    color: '#22c55e'
+  - entity: sensor.house_power
+    name: House
+    flow: out
+    color: '#3b82f6'
+  - entity: sensor.heating_power
+    name: Heat pump
+    flow: out
+    color: '#14b8a6'
+  - entity: sensor.wallbox_power
+    name: Wallbox
+    flow: out
+    color: '#a855f7'
+```
+
+</details>
+
+#### Donut and pie
+
+Shares right now. `chart_type: pie` is the filled variant.
+
+<img src="docs/images/examples/donut.png" alt="Donut and pie (example data)" width="460">
+
+<details>
+<summary>YAML</summary>
+
+```yaml
+type: custom:graphwerk-card
+chart_type: donut
+style: energy
+header:
+  show: true
+  title: Where the power goes
+series:
+  - entity: sensor.house_power
+    name: House
+  - entity: sensor.heating_power
+    name: Heat pump
+  - entity: sensor.wallbox_power
+    name: Wallbox
+  - entity: sensor.battery_charge
+    name: Battery
+```
+
+</details>
+
+### Current values
+
+#### Gauge
+
+One value as a ring. Colour thresholds work here too.
+
+<img src="docs/images/examples/gauge.png" alt="Gauge (example data)" width="460">
+
+<details>
+<summary>YAML</summary>
+
+```yaml
+type: custom:graphwerk-card
+chart_type: gauge
+header:
+  show: true
+  title: Battery
+series:
+  - entity: sensor.battery_soc
+    name: Battery
+    color: '#22c55e'
+    color_threshold:
+      - value: 0
+        color: '#ef4444'
+      - value: 20
+        color: '#f59e0b'
+      - value: 50
+        color: '#22c55e'
+```
+
+</details>
+
+#### Rings
+
+Several series in a gauge become rings inside each other.
+
+<img src="docs/images/examples/rings.png" alt="Rings (example data)" width="460">
+
+<details>
+<summary>YAML</summary>
+
+```yaml
+type: custom:graphwerk-card
+chart_type: gauge
+header:
+  show: true
+  title: Humidity
+series:
+  - entity: sensor.humidity_living
+    name: Living room
+  - entity: sensor.humidity_bedroom
+    name: Bedroom
+  - entity: sensor.humidity_bath
+    name: Bathroom
+```
+
+</details>
+
+#### Ranking
+
+Current values as sorted bars.
+
+<img src="docs/images/examples/ranking.png" alt="Ranking (example data)" width="460">
+
+<details>
+<summary>YAML</summary>
+
+```yaml
+type: custom:graphwerk-card
+chart_type: ranking
+header:
+  show: true
+  title: Warmest room
+series:
+  - entity: sensor.temperature_living
+    name: Living room
+  - entity: sensor.temperature_bedroom
+    name: Bedroom
+  - entity: sensor.temperature_office
+    name: Office
+  - entity: sensor.temperature_bath
+    name: Bathroom
+  - entity: sensor.temperature_outside
+    name: Outside
+```
+
+</details>
+
+### Patterns and relations
+
+#### Heatmap
+
+Days side by side, hours top to bottom. Sunny and cloudy days are visible at a glance.
+
+<img src="docs/images/examples/heatmap.png" alt="Heatmap (example data)" width="460">
+
+<details>
+<summary>YAML</summary>
+
+```yaml
+type: custom:graphwerk-card
+chart_type: heatmap
+graph_span: 14d
+span:
+  end: day
+header:
+  show: true
+  title: Solar power by hour
+series:
+  - entity: sensor.pv_power
+    name: Solar
+    color: '#f59e0b'
+```
+
+</details>
+
+#### Histogram
+
+How long a value stayed in which range, in percent of the time.
+
+<img src="docs/images/examples/histogram.png" alt="Histogram (example data)" width="460">
+
+<details>
+<summary>YAML</summary>
+
+```yaml
+type: custom:graphwerk-card
+chart_type: histogram
+graph_span: 7d
+header:
+  show: true
+  title: How warm for how long
+series:
+  - entity: sensor.temperature_living
+    name: Living room
+  - entity: sensor.temperature_bedroom
+    name: Bedroom
+```
+
+</details>
+
+#### Scatter with distribution and density
+
+One sensor against another: the first series is horizontal. `xy_histograms` adds the distribution at the edges, `xy_density` colours the areas where most dots are.
+
+<img src="docs/images/examples/xy.png" alt="Scatter with distribution and density (example data)" width="460">
+
+<details>
+<summary>YAML</summary>
+
+```yaml
+type: custom:graphwerk-card
+chart_type: xy
+graph_span: 14d
+height: 300
+xy_histograms: true
+xy_density: true
+header:
+  show: true
+  title: Heat pump against outside temperature
+series:
+  - entity: sensor.temperature_outside
+    name: Outside
+  - entity: sensor.heating_power
+    name: Heat pump
+    color: '#ef4444'
+```
+
+</details>
+
+#### Several charts, one time axis
+
+`panel: 2` puts a series into its own chart area below. Zoom, pointer and tooltip move together.
+
+<img src="docs/images/examples/panels.png" alt="Several charts, one time axis (example data)" width="460">
+
+<details>
+<summary>YAML</summary>
+
+```yaml
+type: custom:graphwerk-card
+graph_span: 48h
+height: 360
+zoom: true
+now:
+  show: true
+header:
+  show: true
+  title: Bathroom
+series:
+  - entity: sensor.temperature_bath
+    name: Temperature
+    panel: 1
+    color: '#ef4444'
+  - entity: sensor.humidity_bath
+    name: Humidity
+    type: area
+    panel: 2
+    color: '#06b6d4'
+  - entity: sensor.heating_power
+    name: Heat pump
+    type: column
+    panel: 3
+    color: '#f59e0b'
+    group_by:
+      func: avg
+      duration: 1h
+```
+
+</details>
+
+### Calculations without code
+
+#### Band from lowest to highest
+
+`band: true` shows the range of each time step behind the average line.
+
+<img src="docs/images/examples/band.png" alt="Band from lowest to highest (example data)" width="460">
+
+<details>
+<summary>YAML</summary>
+
+```yaml
+type: custom:graphwerk-card
+graph_span: 7d
+header:
+  show: true
+  title: Outside temperature
+series:
+  - entity: sensor.temperature_outside
+    name: Outside
+    band: true
+    curve: smooth
+    group_by:
+      func: avg
+      duration: 6h
+```
+
+</details>
+
+#### Moving average
+
+Calms a noisy curve. Show both by adding the sensor twice.
+
+<img src="docs/images/examples/moving-average.png" alt="Moving average (example data)" width="460">
+
+<details>
+<summary>YAML</summary>
+
+```yaml
+type: custom:graphwerk-card
+graph_span: 24h
+header:
+  show: true
+  title: House power
+series:
+  - entity: sensor.house_power
+    name: House
+    opacity: 0.5
+  - entity: sensor.house_power
+    name: Average over 2 h
+    calc:
+      type: moving_average
+      window: 2h
+    stroke_width: 3
+    color: '#f59e0b'
+```
+
+</details>
+
+#### Change per hour
+
+`calc: change` shows how fast a value rises or falls. The unit becomes °C/h.
+
+<img src="docs/images/examples/change.png" alt="Change per hour (example data)" width="460">
+
+<details>
+<summary>YAML</summary>
+
+```yaml
+type: custom:graphwerk-card
+graph_span: 24h
+header:
+  show: true
+  title: How fast the bedroom cools down
+  show_states: true
+lines:
+  - value: 0
+series:
+  - entity: sensor.temperature_bedroom
+    name: Bedroom
+    type: area
+    group_by:
+      func: avg
+      duration: 30min
+    calc: change
+```
+
+</details>
+
+#### From power to energy
+
+`calc: integral` adds up the area under the curve: kW becomes kWh.
+
+<img src="docs/images/examples/integral.png" alt="From power to energy (example data)" width="460">
+
+<details>
+<summary>YAML</summary>
+
+```yaml
+type: custom:graphwerk-card
+graph_span: 24h
+header:
+  show: true
+  title: Solar, last 24 hours
+  show_states: true
+yaxis:
+  - id: left
+  - id: right
+    opposite: true
+series:
+  - entity: sensor.pv_power
+    name: Power
+    type: area
+    color: '#f59e0b'
+  - entity: sensor.pv_power
+    name: Energy
+    calc: integral
+    yaxis_id: right
+    color: '#8b5cf6'
+```
+
+</details>
+
+#### Trend line
+
+The straight line that fits the values best.
+
+<img src="docs/images/examples/trend.png" alt="Trend line (example data)" width="460">
+
+<details>
+<summary>YAML</summary>
+
+```yaml
+type: custom:graphwerk-card
+graph_span: 7d
+header:
+  show: true
+  title: Outside temperature, 7 days
+series:
+  - entity: sensor.temperature_outside
+    name: Outside
+    group_by:
+      func: avg
+      duration: 1h
+  - entity: sensor.temperature_outside
+    name: Trend
+    calc: trend
+    line_style: dashed
+    extend_to: false
+```
+
+</details>
+
+### Marks, comparison and controls
+
+#### Highest, lowest, average and yesterday
+
+`show.extremas` marks the highest and lowest value, `show.average` draws the mean, `compare: 1d` shows the day before pale behind it.
+
+<img src="docs/images/examples/marks.png" alt="Highest, lowest, average and yesterday (example data)" width="460">
+
+<details>
+<summary>YAML</summary>
+
+```yaml
+type: custom:graphwerk-card
+graph_span: 24h
+header:
+  show: true
+  title: Living room
+  show_states: true
+series:
+  - entity: sensor.temperature_living
+    name: Living room
+    curve: smooth
+    compare: 1d
+    show:
+      extremas: true
+      average: true
+```
+
+</details>
+
+#### Time range buttons and toolbar
+
+`range_buttons` adds arrows to page to earlier periods and a quick choice of the range. `toolbar: true` adds zoom in, zoom out, reset and save as image.
+
+<img src="docs/images/examples/controls.png" alt="Time range buttons and toolbar (example data)" width="460">
+
+<details>
+<summary>YAML</summary>
+
+```yaml
+type: custom:graphwerk-card
+graph_span: 7d
+toolbar: true
+range_buttons:
+  - 24h
+  - 7d
+  - 30d
+header:
+  show: true
+  title: Solar power
+series:
+  - entity: sensor.pv_power
+    name: Solar
+    type: area
+    color: '#f59e0b'
+```
+
+</details>
+
+#### Sudden jumps
+
+A window is opened and the temperature drops at once: Graphwerk draws the jump as a jump instead of a slow slope.
+
+<img src="docs/images/examples/jumps.png" alt="Sudden jumps (example data)" width="460">
+
+<details>
+<summary>YAML</summary>
+
+```yaml
+type: custom:graphwerk-card
+graph_span: 24h
+header:
+  show: true
+  title: Bathroom, window opened at 10:00
+series:
+  - entity: sensor.temperature_bath
+    name: Bathroom
+    color: '#06b6d4'
+```
+
+</details>
+
+### Looks
+
+#### Line styles and palettes
+
+`line_style` tells several lines apart. `palette` picks a ready-made colour set: modern, energy, muted, ocean, sunset, forest, pastel or accessible.
+
+<img src="docs/images/examples/line-styles.png" alt="Line styles and palettes (example data)" width="460">
+
+<details>
+<summary>YAML</summary>
+
+```yaml
+type: custom:graphwerk-card
+graph_span: 48h
+palette: sunset
+header:
+  show: true
+  title: Palette sunset
+all_series_config:
+  curve: smooth
+series:
+  - entity: sensor.temperature_living
+    name: Solid
+  - entity: sensor.temperature_office
+    name: Dashed
+    line_style: dashed
+  - entity: sensor.temperature_bedroom
+    name: Dotted
+    line_style: dotted
+```
+
+</details>
+
+#### Style minimal
+
+`style` changes the overall look: `modern` (default), `minimal` or `energy`.
+
+<img src="docs/images/examples/style-minimal.png" alt="Style minimal (example data)" width="460">
+
+<details>
+<summary>YAML</summary>
+
+```yaml
+type: custom:graphwerk-card
+style: minimal
+graph_span: 48h
+header:
+  show: true
+  title: Style minimal
+series:
+  - entity: sensor.temperature_living
+    name: Living room
+  - entity: sensor.temperature_bedroom
+    name: Bedroom
+  - entity: sensor.temperature_office
+    name: Office
+```
+
+</details>
+
+#### Style energy
+
+Warm colours and filled areas for energy dashboards.
+
+<img src="docs/images/examples/style-energy.png" alt="Style energy (example data)" width="460">
+
+<details>
+<summary>YAML</summary>
+
+```yaml
+type: custom:graphwerk-card
+style: energy
+graph_span: 24h
+header:
+  show: true
+  title: Style energy
+series:
+  - entity: sensor.pv_power
+    name: Solar
+    type: area
+  - entity: sensor.house_power
+    name: House
+    type: area
+```
+
+</details>
+
+<!-- examples:end -->
+
+## Options
+
+Everything can be set in the visual editor. For YAML, these are the options.
+
+### Card
+
+| Option | What it does | Default |
+| --- | --- | --- |
+| `series` | The list of sensors to show, see below. | required |
+| `chart_type` | `line`, `mirror`, `donut`, `pie`, `gauge`, `ranking`, `histogram`, `heatmap`, `xy` or `flow`. | `line` |
+| `graph_span` | How much time the chart shows, e.g. `6h`, `24h`, `7d`. | `24h` |
+| `span.start` / `span.end` | Start at the beginning (or end at the end) of the current `day`, `week`, `month`, … instead of counting back from now. | |
+| `span.offset` | Shifts the window, e.g. `-1d` for yesterday. | |
+| `header.title`, `header.show_states`, `header.colorize_states` | Title and current values above the chart. | |
+| `style` | Overall look: `modern`, `minimal` or `energy`. | `modern` |
+| `palette` | Colour set: `modern`, `energy`, `muted`, `ocean`, `sunset`, `forest`, `pastel`, `accessible`. | from style |
+| `color_list` | Your own colours in order. | |
+| `stacked` | Puts the series on top of each other. | `false` |
+| `yaxis` | List of axes with `id`, `min`, `max`, `decimals`, `opposite` (right side), `show`. `min: ~0` is a soft limit. | one axis |
+| `now.show`, `now.label`, `now.color` | Vertical line at the current time. | |
+| `lines` | Horizontal limit lines: `value`, `label`, `color`, `yaxis_id`. | |
+| `zoom` | Ctrl + mouse wheel or two fingers zoom, dragging moves, double-click resets. | `false` |
+| `toolbar` | Buttons for zoom in, zoom out, reset and save as image. | `false` |
+| `range_buttons` | `true` for arrows to earlier periods, or a list such as `[24h, 7d, 30d]` to also switch the range. | |
+| `legend.show` | Show or hide the legend. | automatic |
+| `height` | Fixed chart height in pixels. | fills the card |
+| `update_interval` | How often the history is reloaded completely. New values arrive right away anyway. | `10min` |
+| `all_series_config` | Options applied to every series. | |
+| `flow_style`, `flow_hub`, `flow_rest`, `flow_animation` | For `flow`: `bands` or `circles`, the label in the middle, the label for the unlisted rest, moving dots on or off. | `bands` |
+| `xy_histograms`, `xy_density` | For `xy`: distribution at the edges, coloured density. | `false` |
+| `locale` | Language for numbers and dates. | Home Assistant language |
+
+### Series
+
+| Option | What it does | Default |
+| --- | --- | --- |
+| `entity` | The sensor. | required |
+| `attribute` | Show an attribute instead of the state. | |
+| `name`, `color`, `unit` | Name, colour and unit. | from Home Assistant |
+| `type` | `line`, `area` or `column`. | `line` |
+| `curve` | `straight`, `smooth` or `stepline`. | from style |
+| `line_style` | `solid`, `dashed` or `dotted`. | `solid` |
+| `stroke_width`, `opacity` | Line width and strength of the area fill. | from style |
+| `yaxis_id` | The axis this series belongs to. | first axis |
+| `panel` | Chart area: `1` is the top one, `2` the one below, and so on. | `1` |
+| `group_by` | Summarise readings: `func` (`avg`, `min`, `max`, `sum`, `last`, `delta`, `diff`), `duration` (e.g. `1h`), `fill` (`last`, `zero`, `null`). | raw values |
+| `statistics` | Use Home Assistant's long-term statistics: `type` (`mean`, `min`, `max`, `sum`, `state`, `change`), `period` (`5minute`, `hour`, `day`, `week`, `month`). Best for months and years. | |
+| `data_path` | Future values from an attribute list: `attribute`, optional `time`, `value`, `multiply`. | |
+| `calc` | `moving_average` (with `window`), `change` (with `per`), `sum`, `integral`, `delta`, `trend`, or a list of them. | |
+| `band` | Pale band from the lowest to the highest value of each time step. | `false` |
+| `compare` | Also draw the same series from earlier: `1d`, `7d`, `30d`, `365d`. | |
+| `offset` | Draw older data in the current window, e.g. `-1d`. | |
+| `color_threshold` | List of `value` and `color`: the colour changes when the value reaches a threshold. | |
+| `show.extremas` | Mark the highest and lowest value: `true`, `min` or `max`. | `false` |
+| `show.average` | Thin line at the average. | `false` |
+| `show.in_header`, `show.in_legend`, `show.in_chart`, `show.hidden_by_default` | Where the series appears. | |
+| `extend_to` | Draw the last value on to `end`, to `now`, or not at all (`false`). | `end` |
+| `float_precision` | Decimals. | automatic |
+| `invert` | Flip the sign. | `false` |
+| `side` | For `mirror`: `top` or `bottom`. | |
+| `min`, `max` | For `gauge`: start and end of the ring. | 0 to 100 % or the next round number |
+| `flow` | For `flow`: `in` (source) or `out` (consumer). Without it the sign decides. | by sign |
+| `transform`, `data_generator` | JavaScript as in apexcharts-card, for cases that need code. | |
+
+## Coming from apexcharts-card
+
+Change `type: custom:apexcharts-card` to `type: custom:graphwerk-card`, or open the Graphwerk editor, choose
+**Import apexcharts-card config** and paste your YAML. The editor then lists what was taken over unchanged,
+what was adapted and what is not supported.
+
+Works unchanged: `series` with `entity`, `attribute`, `type`, `color`, `curve`, `stroke_width`, `opacity`,
+`group_by`, `statistics`, `offset`, `invert`, `extend_to`, `float_precision`, `yaxis_id`, `transform`,
+`data_generator`, `show.extremas`; and `graph_span`, `span`, `yaxis`, `now`, `header`, `all_series_config`,
+`color_list`, `update_interval`, `stacked` and the chart types `line`, `pie`, `donut`.
+
+Handled differently:
+
+| apexcharts-card | Graphwerk |
+| --- | --- |
+| `chart_type: radialBar` | Becomes `chart_type: gauge`. |
+| `color_threshold` | Colours change in steps at the thresholds instead of as a soft gradient. |
+| `apex_config` | Height, legend, stacking, axis limits and dash patterns are taken over. Options that only style ApexCharts are ignored. |
+| `fill_raw` | Gaps stay gaps; `group_by.fill` fills them. |
+| `cache`, `update_delay`, `section_mode` | Not needed, Graphwerk does this on its own. |
+| `brush`, `layout`, `time_delta`, `header_actions`, `show.datalabels` | Not supported yet. The card still loads and the editor tells you. |
+
+For prices and forecasts you often no longer need a `data_generator`: `data_path` reads the list from the attribute directly.
+
+## Good to know
+
+- **Performance.** Long time ranges with many sensors are fastest with `group_by` or `statistics`, because far fewer points are drawn.
+- **Moving dots** in the circle flow stop while the card is off screen and for users who prefer reduced motion. `flow_animation: false` turns them off completely.
+- **Privacy.** The card only talks to your own Home Assistant. It loads nothing from the internet.
+
+## Development
+
+```bash
+npm ci
+npm run check   # typecheck, lint, tests, build, size budget
+```
+
+`dev/preview.html` shows the cards with example data. `node scripts/readme.cjs` rebuilds the images and the
+examples on this page from `dev/examples.js` (needs Playwright with Chromium).
 
 ## License
 

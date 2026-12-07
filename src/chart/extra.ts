@@ -541,7 +541,7 @@ export function buildFlowOption(config: GraphwerkConfig, inputs: SeriesInput[], 
     depth,
     value,
     itemStyle: { color: byName.get(name)?.color ?? theme.secondaryText, borderRadius: 4 },
-    label: { position: align === "left" ? "right" : "left", formatter: () => `{n|${name}}\n{v|${text(name, value)}}` },
+    label: { position: align === "left" ? "right" : "left", formatter: () => `{n|${name}}  {v|${text(name, value)}}` },
   });
   const empty = !ins.length || !outs.length;
   return {
@@ -565,12 +565,12 @@ export function buildFlowOption(config: GraphwerkConfig, inputs: SeriesInput[], 
             top: 10,
             bottom: 10,
             nodeWidth: 10,
-            nodeGap: 14,
+            nodeGap: 20,
             nodeAlign: "justify",
             draggable: false,
             layoutIterations: 0,
             emphasis: { focus: "adjacency" },
-            label: { color: theme.text, rich: { n: { color: theme.secondaryText, fontSize: 11, lineHeight: 14 }, v: { color: theme.text, fontSize: 13, fontWeight: 500, lineHeight: 16 } } },
+            label: { color: theme.text, rich: { n: { color: theme.secondaryText, fontSize: 11, lineHeight: 14 }, v: { color: theme.text, fontSize: 12, fontWeight: 500, lineHeight: 14 } } },
             // Links fade from the colour of the source into the colour of the target.
             lineStyle: { color: "gradient", opacity: 0.32, curveness: 0.5 },
             data: [

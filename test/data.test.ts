@@ -151,6 +151,12 @@ describe("groupPoints", () => {
     expect(res.map((p) => p[1])).toEqual([3, 3, 10]);
   });
 
+  it("leaves hours that have not started yet empty", () => {
+    const hour = Math.floor(Date.now() / H) * H;
+    const res = groupPoints([[hour - H + 60_000, 5]], hour - H, hour + 3 * H, { func: "avg", duration: "1h", fill: "last" });
+    expect(res.map((p) => p[1])).toEqual([5, 5, null, null]);
+  });
+
   it("returns raw points unchanged", () => {
     expect(groupPoints(points, start, start + 3 * H, undefined)).toBe(points);
   });

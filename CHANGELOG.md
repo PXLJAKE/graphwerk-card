@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), versions fol
 
 ## Unreleased
 
+- README with a gallery of all chart types: every example has a picture and the YAML to copy. The pictures are generated from the example data with `node scripts/readme.cjs`.
+- Heatmap: hours without a new value keep the last one instead of staying empty (solar power no longer leaves the night blank).
+- Grouped values (`group_by`) are no longer repeated into hours that have not started yet.
+- Energy flow as bands: name and value sit on one line, so small neighbours no longer overlap.
+- Limit lines: the label stays readable on top of bars of the same colour.
+
 ## 0.6.0 - 2026-12-07
 
 - Energy flow as circles (`flow_style: circles`): every source and consumer is a circle, dots travel along the lines in the direction of the flow. Dots stop for users who prefer reduced motion, with `flow_animation: false`, and while the card is off screen.

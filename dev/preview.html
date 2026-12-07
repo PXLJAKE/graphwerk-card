@@ -7,7 +7,9 @@
       body { margin: 0; padding: 24px; font-family: Roboto, system-ui, sans-serif; background: var(--bg); display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 16px; }
       body.light { --bg: #f5f6f8; --primary-text-color: #1f2328; --secondary-text-color: #6b7280; --divider-color: rgba(0,0,0,.12); --card-background-color: #fff; }
       body.dark { --bg: #111318; --primary-text-color: #e6e8eb; --secondary-text-color: #9aa1ab; --divider-color: rgba(255,255,255,.12); --card-background-color: #1c1f26; }
-      ha-card { display: block; background: var(--card-background-color); border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); height: 320px; }
+      graphwerk-card { display: block; min-width: 0; height: 320px; background: var(--card-background-color); border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+      graphwerk-card.tall { height: auto; }
+      ha-card { display: block; background: var(--card-background-color); border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); min-height: 320px; height: 100%; box-sizing: border-box; }
     </style>
   </head>
   <body class="light">
@@ -21,6 +23,7 @@
       for (const config of cards) {
         const el = document.createElement("graphwerk-card");
         el.setConfig(config);
+        if (config.height) el.className = "tall";
         el.hass = hass;
         document.body.appendChild(el);
       }
