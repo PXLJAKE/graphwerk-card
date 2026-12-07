@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), versions fol
 
 ## Unreleased
 
+## 0.6.0 - 2026-12-07
+
 - Energy flow as circles (`flow_style: circles`): every source and consumer is a circle, dots travel along the lines in the direction of the flow. Dots stop for users who prefer reduced motion, with `flow_animation: false`, and while the card is off screen.
 - Band from lowest to highest value (`band: true` per series), pale behind the line.
 - Several chart areas below each other with a shared time axis (`panel: 2` per series): zoom, pointer and tooltip move together.
