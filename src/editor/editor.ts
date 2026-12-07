@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
 import { findSeriesAttributes } from "../data/attribute";
+import { normalizeCalc } from "../data/calc";
 import type { HassLike } from "../data/types";
 import type { ReportItem } from "../apex/translate";
 import { texts, type EditorTexts } from "./i18n";
@@ -110,6 +111,8 @@ export class GraphwerkCardEditor extends LitElement {
       min: s.min,
       max: s.max,
       flow: s.flow ?? "auto",
+      calc: normalizeCalc(s.calc)[0]?.type ?? "none",
+      calc_window: normalizeCalc(s.calc)[0]?.window,
     };
   }
 
@@ -191,6 +194,17 @@ export class GraphwerkCardEditor extends LitElement {
         type: "grid",
         name: "",
         schema: [
+          {
+            name: "calc",
+            selector: select([["none", o.calc_none], ["moving_average", o.calc_moving_average], ["change", o.calc_change], ["sum", o.calc_sum], ["integral", o.calc_integral], ["delta", o.calc_delta], ["trend", o.calc_trend]]),
+          },
+          ...(normalizeCalc(s.calc)[0]?.type === "moving_average" ? [{ name: "calc_window", selector: select([["15min", "15min"], ["30min", "30min"], ["1h", "1h"], ["3h", "3h"], ["6h", "6h"], ["24h", "24h"]], true) }] : []),
+        ],
+      },
+      {
+        type: "grid",
+        name: "",
+        schema: [
           { name: "extremas", selector: select([["none", o.ext_none], ["both", o.ext_both], ["max", o.ext_max], ["min", o.ext_min]]) },
           { name: "average", selector: { boolean: {} } },
         ],
@@ -235,6 +249,10 @@ export class GraphwerkCardEditor extends LitElement {
       // The simple line style replaces a dash length taken over from apexcharts-card.
       ...(v.line_style && v.line_style !== (s.line_style ?? (s.stroke_dash ? "dashed" : "solid")) ? { stroke_dash: undefined } : {}),
       compare: !v.compare || v.compare === "none" ? undefined : v.compare,
+      // Several steps written in YAML are kept as long as the first one stays the same.
+      ...(v.calc === (normalizeCalc(s.calc)[0]?.type ?? "none") && v.calc_window === normalizeCalc(s.calc)[0]?.window
+        ? {}
+        : { calc: !v.calc || v.calc === "none" ? undefined : v.calc === "moving_average" && v.calc_window && v.calc_window !== "1h" ? { type: v.calc, window: v.calc_window } : v.calc }),
       entity: v.entity,
       name: v.name || undefined,
       type: v.type === "line" && !s.type ? undefined : v.type,
@@ -368,6 +386,7 @@ export class GraphwerkCardEditor extends LitElement {
       span_start: getPath(this._config, "span.start") ?? "none",
       offset: getPath(this._config, "span.offset"),
       update_interval: this._config.update_interval,
+      range_buttons: Array.isArray(this._config.range_buttons) ? "quick" : this._config.range_buttons ? "arrows" : "none",
     };
     return this._form(
       [
@@ -377,6 +396,7 @@ export class GraphwerkCardEditor extends LitElement {
         },
         { name: "span_start", selector: select([["none", o.none], ["day", o.day], ["week", o.week], ["month", o.month]]) },
         { type: "grid", name: "", schema: [{ name: "offset", selector: { text: {} } }, { name: "update_interval", selector: { text: {} } }] },
+        { name: "range_buttons", selector: select([["none", o.range_none], ["arrows", o.range_arrows], ["quick", o.range_quick]]) },
       ],
       data,
       (v) => {
@@ -384,6 +404,8 @@ export class GraphwerkCardEditor extends LitElement {
         c = setPath(c, "span.start", v.span_start === "none" ? undefined : v.span_start);
         c = setPath(c, "span.offset", v.offset || undefined);
         c = setPath(c, "update_interval", v.update_interval || undefined);
+        const had = Array.isArray(this._config.range_buttons) ? "quick" : this._config.range_buttons ? "arrows" : "none";
+        if (v.range_buttons !== had) c = setPath(c, "range_buttons", v.range_buttons === "quick" ? ["24h", "7d", "30d"] : v.range_buttons === "arrows" ? true : undefined);
         this._emit(c);
       },
     );

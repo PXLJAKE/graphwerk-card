@@ -109,6 +109,11 @@ export interface GraphwerkConfig {
   flow_rest?: string;
   /** Zoom with Ctrl + mouse wheel or two fingers, drag to move, double-click to reset. */
   zoom?: boolean;
+  /**
+   * Buttons above the chart: earlier / later, and with a list (e.g. [24h, 7d, 30d]) a quick choice of the time range.
+   * `true` shows only the arrows.
+   */
+  range_buttons?: boolean | string[];
   /** Horizontal limit lines. */
   lines?: LimitLine[];
   series: SeriesConfig[];
