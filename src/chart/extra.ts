@@ -445,12 +445,15 @@ export function flowSides(list: Array<{ name: string; value: number | null; flow
 function buildFlowCirclesOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx: BuildContext): Option {
   const { theme, locale } = ctx;
   const list = items(config, inputs, ctx);
+  const threshold = Math.max(0, config.flow_threshold ?? 0);
   const nodes = list.map((item) => {
     const value = valueAt(item.input.points, ctx.now);
     const side = item.input.cfg.flow ?? (value !== null && value < 0 ? "out" : "in");
     // A fixed role only counts in its own direction, like in the band style.
-    const amount = value === null || (item.input.cfg.flow && value < 0) ? 0 : Math.abs(value);
-    return { item, side, amount };
+    const raw = value === null || (item.input.cfg.flow && value < 0) ? 0 : Math.abs(value);
+    // Standby noise (a few watts from an inverter at night) is not a flow.
+    const amount = raw > threshold ? raw : 0;
+    return { item, side, amount, extras: item.input.extras ?? [] };
   });
   const text = (input: SeriesInput | undefined, value: number) => `${formatNumber(value, input?.cfg.float_precision, locale)}${input ? unitOf(input) : ""}`;
   const sum = (side: string) => nodes.filter((n) => n.side === side).reduce((a, n) => a + n.amount, 0);
@@ -463,10 +466,22 @@ function buildFlowCirclesOption(config: GraphwerkConfig, inputs: SeriesInput[], 
   const placed = [...place("in"), ...place("out")];
   // Circles shrink when many of them share one side of a low card.
   const most = Math.max(1, nodes.filter((n) => n.side === "in").length, nodes.filter((n) => n.side === "out").length);
-  const size = Math.round(Math.min(62, Math.max(38, ((ctx.height ?? 260) * Math.min(34, 84 / most)) / 100 - 8)));
-  const small = size < 54;
+  // Extra values need room: every extra line makes the circles a little larger, as far as the height allows.
+  const lines = Math.max(0, ...nodes.map((n) => n.extras.length));
+  const room = ((ctx.height ?? 260) * Math.min(34, 84 / most)) / 100 - 8;
+  const size = Math.round(Math.min(62 + 13 * lines, Math.max(38, room)));
+  const small = size < 54 + 10 * lines;
   const motion = ctx.motion !== false && config.flow_animation !== false;
-  const label = (name: string, value: string) => ({ show: true, position: "inside", formatter: () => `{v|${value}}\n{n|${name}}`, rich: { v: { fontSize: small ? 10 : 12, fontWeight: 600, color: theme.text, lineHeight: small ? 12 : 15 }, n: { fontSize: small ? 9 : 10, color: theme.secondaryText, lineHeight: small ? 10 : 12 } } });
+  const label = (name: string, value: string, extras: string[] = []) => ({
+    show: true,
+    position: "inside",
+    formatter: () => [`{v|${value}}`, ...extras.map((e) => `{e|${e}}`), `{n|${name}}`].join("\n"),
+    rich: {
+      v: { fontSize: small ? 10 : 12, fontWeight: 600, color: theme.text, lineHeight: small ? 12 : 15 },
+      e: { fontSize: small ? 9 : 10, color: theme.text, lineHeight: small ? 11 : 13 },
+      n: { fontSize: small ? 9 : 10, color: theme.secondaryText, lineHeight: small ? 10 : 12 },
+    },
+  });
   const hidden = { type: "value", min: 0, max: 100, show: false };
   return {
     textStyle: { fontFamily: theme.fontFamily ?? "sans-serif" },
@@ -501,7 +516,7 @@ function buildFlowCirclesOption(config: GraphwerkConfig, inputs: SeriesInput[], 
             value: [n.x, n.y],
             symbolSize: size,
             itemStyle: { color: theme.background, borderColor: n.item.color, borderWidth: 2.5, opacity: 1, borderType: n.amount > 0 ? "solid" : [3, 3] },
-            label: label(n.item.input.name, n.amount > 0 ? text(n.item.input, n.amount) : "–"),
+            label: label(n.item.input.name, n.amount > 0 ? text(n.item.input, n.amount) : "–", n.extras),
           })),
           {
             value: [50, 50],
@@ -520,7 +535,9 @@ export function buildFlowOption(config: GraphwerkConfig, inputs: SeriesInput[], 
   const { theme, locale } = ctx;
   const list = items(config, inputs, ctx);
   const byName = new Map(list.map((item) => [item.input.name, item]));
-  const { ins, outs } = flowSides(list.map((item) => ({ name: item.input.name, value: valueAt(item.input.points, ctx.now), flow: item.input.cfg.flow })));
+  const threshold = Math.max(0, config.flow_threshold ?? 0);
+  const quiet = (v: number | null) => (v !== null && Math.abs(v) <= threshold ? 0 : v);
+  const { ins, outs } = flowSides(list.map((item) => ({ name: item.input.name, value: quiet(valueAt(item.input.points, ctx.now)), flow: item.input.cfg.flow })));
   const hub = config.flow_hub ?? "";
   const totalIn = ins.reduce((a, [, v]) => a + v, 0);
   const totalOut = outs.reduce((a, [, v]) => a + v, 0);

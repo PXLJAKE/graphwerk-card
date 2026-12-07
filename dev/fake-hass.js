@@ -100,6 +100,14 @@ const bathTemp = (t) => {
 const humidity = (base, seed, shower = 0) => (t) => base + 6 * noise(t, 5 * H, seed) - 0.5 * (outside(t) - 4) * 0.4 + shower * bump(hourOf(t), 6.9 + rand(dayOf(t), seed) * 0.4, 0.35) + 0.6 * noise(t, 15 * 60_000, seed + 1);
 
 const round = (digits) => (fn) => (t) => Number(fn(t).toFixed(digits));
+// Energy since midnight in kWh: the power curve added up in 10-minute steps.
+const today = (power) => (t) => {
+  const start = new Date(t).setHours(0, 0, 0, 0);
+  let sum = 0;
+  for (let x = start; x < t; x += 600_000) sum += power(x) / 6;
+  return sum;
+};
+
 const generators = {
   "sensor.temperature_living": round(1)(livingTemp),
   "sensor.temperature_bedroom": round(1)(bedroomTemp),
@@ -120,6 +128,10 @@ const generators = {
   "sensor.battery_charge": round(2)((t) => Math.max(0, -battery(t))),
   "sensor.battery_discharge": round(2)((t) => Math.max(0, battery(t))),
   "sensor.battery_soc": round(0)(soc),
+  "sensor.pv_energy_today": round(1)(today(pv)),
+  "sensor.house_energy_today": round(1)(today(demand)),
+  "sensor.grid_import_today": round(1)(today((t) => Math.max(0, grid(t)))),
+  "sensor.grid_export_today": round(1)(today((t) => Math.max(0, -grid(t)))),
 };
 
 // Quarter-hourly prices in EUR/kWh for today and tomorrow: cheap at night and around noon, dear in the evening.
@@ -152,6 +164,10 @@ const NAMES = {
   "sensor.battery_charge": ["Akku laden", "Battery charging", "kW"],
   "sensor.battery_discharge": ["Akku entladen", "Battery discharging", "kW"],
   "sensor.battery_soc": ["Akku", "Battery", "%"],
+  "sensor.pv_energy_today": ["PV heute", "Solar today", "kWh"],
+  "sensor.house_energy_today": ["Verbrauch heute", "Consumption today", "kWh"],
+  "sensor.grid_import_today": ["Netzbezug heute", "Grid import today", "kWh"],
+  "sensor.grid_export_today": ["Einspeisung heute", "Grid export today", "kWh"],
 };
 
 function state(entity, value, attrs = {}) {

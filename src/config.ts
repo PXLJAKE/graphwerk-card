@@ -58,6 +58,20 @@ export interface SeriesConfig extends SeriesDataConfig {
   panel?: number;
   /** Only for chart_type "flow": "in" = source, "out" = consumer. Without it the sign of the value decides. */
   flow?: "in" | "out";
+  /**
+   * Only for chart_type "flow" with circles: more values shown in the circle below the live value,
+   * e.g. today's energy or the battery level. An entity id, or { entity, attribute, label, unit, float_precision }.
+   */
+  flow_extra?: Array<string | FlowExtra>;
+}
+
+export interface FlowExtra {
+  entity: string;
+  attribute?: string;
+  /** Short text or arrow in front of the value, e.g. "↓" or "today". */
+  label?: string;
+  unit?: string;
+  float_precision?: number;
 }
 
 export type ChartType = "line" | "pie" | "donut" | "mirror" | "gauge" | "ranking" | "histogram" | "heatmap" | "xy" | "flow";
@@ -114,6 +128,8 @@ export interface GraphwerkConfig {
   /** Only for chart_type "flow": bands (default) or circles with moving dots. `flow_animation: false` stops the dots. */
   flow_style?: "bands" | "circles";
   flow_animation?: boolean;
+  /** Only for chart_type "flow": values up to this size count as "nothing flows" (no dots, dashed circle). Default 0. */
+  flow_threshold?: number;
   /** Only for chart_type "xy": small histograms above and to the right, and a coloured density behind the dots. */
   xy_histograms?: boolean;
   xy_density?: boolean;

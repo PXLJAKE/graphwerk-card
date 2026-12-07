@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildOption, DEFAULT_PALETTE, type BuildContext, type SeriesInput } from "../src/chart/build";
-import { countBins, flowSides, niceCeil, pairSeries, timeShare } from "../src/chart/extra";
-import { normalizeConfig } from "../src/config";
+import { buildFlowOption, countBins, flowSides, niceCeil, pairSeries, timeShare } from "../src/chart/extra";
+import { normalizeConfig, type GraphwerkConfig } from "../src/config";
 import { translateApex } from "../src/apex/translate";
 import type { Point } from "../src/data/types";
 
@@ -162,5 +162,23 @@ describe("apexcharts-card", () => {
     const { config, report } = translateApex({ type: "custom:apexcharts-card", chart_type: "radialBar", series: [{ entity: "sensor.a", max: 50 }] });
     expect(config.chart_type).toBe("gauge");
     expect(report.find((r) => r.path === "chart_type")?.status).toBe("adapted");
+  });
+});
+
+describe("flow as circles", () => {
+  const theme = { text: "#000", secondaryText: "#666", divider: "#ccc", background: "#fff", palette: ["#111", "#222"] };
+  const ctx = { start: 0, end: 1000, now: 500, theme, locale: "en" } as unknown as BuildContext;
+  const input = (name: string, value: number, extras?: string[]): SeriesInput => ({ cfg: { entity: name, flow: "in" }, name, unit: "W", points: [[100, value]], extras });
+  const config = { type: "x", graph_span: "1h", chart_type: "flow", flow_style: "circles", flow_threshold: 10, series: [] } as unknown as GraphwerkConfig;
+  const option = buildFlowOption(config, [input("Solar", 8, ["today 4 kWh"]), input("Grid", 500)], ctx) as { series: Array<{ type: string; effect?: { show: boolean }; data: Array<{ label?: { formatter: () => string } }> }> };
+
+  it("does not animate values up to the threshold", () => {
+    const lines = option.series.filter((s) => s.type === "lines");
+    expect(lines.map((s) => s.effect?.show)).toEqual([false, true]);
+  });
+
+  it("shows extra values below the live value", () => {
+    const nodes = option.series.find((s) => s.type === "scatter")!.data;
+    expect(nodes[0].label!.formatter()).toBe("{v|–}\n{e|today 4 kWh}\n{n|Solar}");
   });
 });

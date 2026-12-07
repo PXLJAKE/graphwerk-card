@@ -94,6 +94,10 @@ export class GraphwerkCard extends LitElement {
     // Only react when one of our own entities changed: Home Assistant sets hass on every state change in the house.
     let changed = false;
     this._config.series.forEach((s, i) => {
+      for (const e of s.flow_extra ?? []) {
+        const id = typeof e === "string" ? e : e.entity;
+        if (hass.states[id] !== old.states[id]) changed = true;
+      }
       if (hass.states[s.entity] === old.states[s.entity]) return;
       changed = true;
       if (this._points[i] && !this._shift) this._points[i] = appendLive(this._points[i], hass, s);
@@ -341,6 +345,7 @@ export class GraphwerkCard extends LitElement {
       points: this._points[i].filter((p) => p[0] >= start - 86_400_000 && p[0] <= end + 86_400_000),
       compare: this._compare[i],
       band: this._bands[i],
+      extras: config.chart_type === "flow" ? this._flowExtras(s) : undefined,
     }));
     // The toolbar needs zooming, so it turns it on.
     const drawn = config.toolbar && !config.zoom ? { ...config, zoom: true } : config;
@@ -406,6 +411,19 @@ export class GraphwerkCard extends LitElement {
         </div>`;
       })}
     </div>`;
+  }
+
+  /** Texts of the extra values of a flow circle, e.g. "↓ 4,2 kWh" or "62 %". */
+  private _flowExtras(s: SeriesConfig): string[] {
+    return (s.flow_extra ?? []).map((e) => {
+      const extra = typeof e === "string" ? { entity: e } : e;
+      const entity = this._hass?.states[extra.entity];
+      const raw = entity ? (extra.attribute ? entity.attributes[extra.attribute] : entity.state) : undefined;
+      const value = Number(raw);
+      const unit = extra.unit ?? (extra.attribute ? "" : String(entity?.attributes.unit_of_measurement ?? ""));
+      const shown = raw === undefined || raw === null || raw === "" || Number.isNaN(value) ? "–" : formatNumber(value, extra.float_precision ?? 1, this._locale());
+      return `${extra.label ? `${extra.label} ` : ""}${shown}${unit ? ` ${unit}` : ""}`;
+    });
   }
 
   private _rangeLabel(): string {
