@@ -107,6 +107,9 @@ export class GraphwerkCardEditor extends LitElement {
       extremas: !show.extremas ? "none" : typeof show.extremas === "string" && !show.extremas.includes("min") ? "max" : typeof show.extremas === "string" && !show.extremas.includes("max") ? "min" : "both",
       average: !!show.average,
       compare: s.compare ?? "none",
+      min: s.min,
+      max: s.max,
+      flow: s.flow ?? "auto",
     };
   }
 
@@ -115,6 +118,26 @@ export class GraphwerkCardEditor extends LitElement {
     const entity = typeof s.entity === "string" ? s.entity : "";
     const listAttrs = findSeriesAttributes(this.hass?.states[entity]);
     const grouped = ((s.group_by as Record<string, unknown> | undefined)?.func ?? "raw") !== "raw";
+    const chart = (this._config.chart_type as string) ?? "line";
+    // Chart types that show one current value per series need only a few fields.
+    if (chart === "gauge" || chart === "flow" || chart === "ranking") {
+      const number = { number: { mode: "box", step: "any" } };
+      return [
+        { name: "entity", required: true, selector: { entity: {} } },
+        {
+          type: "grid",
+          name: "",
+          schema: [
+            { name: "name", selector: { text: {} } },
+            { name: "color", selector: { text: {} } },
+            { name: "unit", selector: { text: {} } },
+            ...(chart === "flow" ? [{ name: "flow", selector: select([["auto", o.flow_auto], ["in", o.flow_in], ["out", o.flow_out]]) }] : []),
+            ...(chart === "gauge" ? [{ name: "min", selector: number }, { name: "max", selector: number }] : []),
+          ],
+        },
+        { name: "attribute", selector: { attribute: { entity_id: entity } } },
+      ];
+    }
     return [
       { name: "entity", required: true, selector: { entity: {} } },
       {
@@ -186,6 +209,22 @@ export class GraphwerkCardEditor extends LitElement {
 
   private _changeSeries(index: number, v: Record<string, unknown>): void {
     const s = (this._config.series ?? [])[index] ?? {};
+    const chart = (this._config.chart_type as string) ?? "line";
+    if (chart === "gauge" || chart === "flow" || chart === "ranking") {
+      const num = (x: unknown): number | undefined => (typeof x === "number" && Number.isFinite(x) ? x : undefined);
+      this._emit(
+        updateSeries(this._config, index, {
+          entity: v.entity,
+          name: v.name || undefined,
+          color: v.color || undefined,
+          unit: v.unit || undefined,
+          attribute: v.attribute || undefined,
+          ...(chart === "gauge" ? { min: num(v.min), max: num(v.max) } : {}),
+          ...(chart === "flow" ? { flow: v.flow === "in" || v.flow === "out" ? v.flow : undefined } : {}),
+        }),
+      );
+      return;
+    }
     const show = { ...((s.show as Record<string, unknown>) ?? {}) };
     show.in_header = v.in_header === false ? false : undefined;
     show.hidden_by_default = v.hidden ? true : undefined;
@@ -287,6 +326,12 @@ export class GraphwerkCardEditor extends LitElement {
       ["donut", this.t.chart_donut, "M12 3a9 9 0 1 0 9 9h-5a4 4 0 1 1-4-4z"],
       ["pie", this.t.chart_pie, "M12 3a9 9 0 1 0 9 9h-9z"],
       ["mirror", this.t.chart_mirror, "M5 12V5M9 12V8M13 12V4M5 12v4M9 12v6M13 12v3M17 12V7M17 12v5M3 12h18"],
+      ["flow", this.t.chart_flow, "M3 6h4c5 0 5 5 10 5h4M3 18h4c5 0 5-7 10-7M3 12h18"],
+      ["gauge", this.t.chart_gauge, "M5 18a9 9 0 1 1 14 0M12 13l4-5"],
+      ["heatmap", this.t.chart_heatmap, "M4 4h5v5H4zM10 4h5v5h-5zM16 4h4v5h-4zM4 10h5v5H4zM10 10h5v5h-5zM16 10h4v5h-4zM4 16h5v4H4zM10 16h5v4h-5z"],
+      ["histogram", this.t.chart_histogram, "M4 20V14M8 20V9M12 20V5M16 20V10M20 20v-4M3 20h18"],
+      ["ranking", this.t.chart_ranking, "M4 6h15M4 12h10M4 18h6"],
+      ["xy", this.t.chart_xy, "M4 4v16h16M8 15h.01M11 12h.01M13 14h.01M15 9h.01M18 7h.01M9 11h.01"],
     ];
     return html`<div class="gallery">
         ${types.map(
@@ -303,6 +348,13 @@ export class GraphwerkCardEditor extends LitElement {
       ${current === "line" || current === "mirror"
         ? this._form([{ name: "stacked", selector: { boolean: {} } }], { stacked: !!this._config.stacked }, (v) =>
             this._emit(setPath(this._config, "stacked", v.stacked ? true : undefined)),
+          )
+        : nothing}
+      ${current === "flow"
+        ? this._form(
+            [{ type: "grid", name: "", schema: [{ name: "flow_hub", selector: { text: {} } }, { name: "flow_rest", selector: { text: {} } }] }],
+            { flow_hub: this._config.flow_hub, flow_rest: this._config.flow_rest },
+            (v) => this._emit(setPath(setPath(this._config, "flow_hub", v.flow_hub || undefined), "flow_rest", v.flow_rest || undefined)),
           )
         : nothing}`;
   }

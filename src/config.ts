@@ -49,9 +49,14 @@ export interface SeriesConfig extends SeriesDataConfig {
   show?: SeriesShowConfig;
   /** Only for chart_type "mirror": draw this series above or below the zero line. */
   side?: "top" | "bottom";
+  /** Only for chart_type "gauge": start and end of the ring (default 0 to 100 % or the next round number). */
+  min?: number;
+  max?: number;
+  /** Only for chart_type "flow": "in" = source, "out" = consumer. Without it the sign of the value decides. */
+  flow?: "in" | "out";
 }
 
-export type ChartType = "line" | "pie" | "donut" | "mirror";
+export type ChartType = "line" | "pie" | "donut" | "mirror" | "gauge" | "ranking" | "histogram" | "heatmap" | "xy" | "flow";
 export type StyleName = "modern" | "minimal" | "energy";
 
 export interface YAxisConfig {
@@ -78,7 +83,11 @@ export interface GraphwerkConfig {
   graph_span: string;
   span?: SpanConfig;
   now?: { show?: boolean; color?: string; label?: string };
-  /** line (default; series can be line, area or column), pie, donut or mirror (e.g. import above, export below). */
+  /**
+   * line (default; series can be line, area or column), pie, donut, mirror (e.g. import above, export below),
+   * gauge (rings), ranking (sorted bars), histogram (how often which value), heatmap (hour by day),
+   * xy (first series against the others) or flow (sources on the left, consumers on the right).
+   */
   chart_type?: ChartType;
   /** Look of the chart: modern (default), minimal or energy. */
   style?: StyleName;
@@ -95,6 +104,9 @@ export interface GraphwerkConfig {
   color_list?: string[];
   /** Ready-made colour set: modern, energy, muted, ocean, sunset, forest, pastel, accessible. */
   palette?: string;
+  /** Only for chart_type "flow": label of the node in the middle and of the unlisted remainder. */
+  flow_hub?: string;
+  flow_rest?: string;
   /** Zoom with Ctrl + mouse wheel or two fingers, drag to move, double-click to reset. */
   zoom?: boolean;
   /** Horizontal limit lines. */

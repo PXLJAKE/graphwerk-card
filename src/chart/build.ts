@@ -4,6 +4,7 @@
  */
 import type { GraphwerkConfig, SeriesConfig, YAxisConfig } from "../config";
 import type { Point } from "../data/types";
+import { buildFlowOption, buildGaugeOption, buildHeatmapOption, buildHistogramOption, buildRankingOption, buildXyOption } from "./extra";
 import { PALETTES, stylePreset, STYLES } from "./styles";
 
 export interface Theme {
@@ -12,6 +13,8 @@ export interface Theme {
   divider: string;
   background: string;
   palette: string[];
+  /** Resolved font of the card. Canvas text cannot use "inherit". */
+  fontFamily?: string;
 }
 
 export interface SeriesInput {
@@ -109,11 +112,17 @@ export function holdBeforeJumps(points: Point[]): Point[] {
   return out;
 }
 
-function hexToRgba(color: string, alpha: number): string {
+export function hexToRgba(color: string, alpha: number): string {
   const m = /^#([0-9a-f]{6})$/i.exec(color);
   if (!m) return color;
   const n = parseInt(m[1], 16);
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+}
+
+/** Colours for series without their own: colour list, then palette, then the style or theme. */
+export function resolvePalette(config: GraphwerkConfig, theme: Theme): string[] {
+  if (config.color_list?.length) return config.color_list;
+  return PALETTES[config.palette ?? ""] ?? (config.style ? stylePreset(config.style).palette : theme.palette);
 }
 
 /** Which side a series is drawn on in a mirror chart: first series on top, the others below. */
@@ -142,7 +151,7 @@ function buildPieOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx: Bui
   const showLegend = config.legend?.show ?? true;
   return {
     animationDurationUpdate: 0,
-    textStyle: { fontFamily: "inherit" },
+    textStyle: { fontFamily: theme.fontFamily ?? "sans-serif" },
     tooltip: {
       trigger: "item",
       confine: true,
@@ -181,7 +190,23 @@ function buildPieOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx: Bui
 }
 
 export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx: BuildContext): Option {
-  if (config.chart_type === "pie" || config.chart_type === "donut") return buildPieOption(config, inputs, ctx);
+  switch (config.chart_type) {
+    case "pie":
+    case "donut":
+      return buildPieOption(config, inputs, ctx);
+    case "gauge":
+      return buildGaugeOption(config, inputs, ctx);
+    case "ranking":
+      return buildRankingOption(config, inputs, ctx);
+    case "histogram":
+      return buildHistogramOption(config, inputs, ctx);
+    case "heatmap":
+      return buildHeatmapOption(config, inputs, ctx);
+    case "xy":
+      return buildXyOption(config, inputs, ctx);
+    case "flow":
+      return buildFlowOption(config, inputs, ctx);
+  }
   const { theme, locale } = ctx;
   const preset = stylePreset(config.style);
   const mirror = config.chart_type === "mirror";
@@ -370,7 +395,7 @@ export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx:
     animation: true,
     animationDuration: 300,
     animationDurationUpdate: 0,
-    textStyle: { fontFamily: "inherit" },
+    textStyle: { fontFamily: theme.fontFamily ?? "sans-serif" },
     grid: { left: 4, right: 8, top: hasExtremas ? 22 : 12, bottom: (config.legend?.show ?? legendData.length > 1) ? 32 : 4, containLabel: true },
     ...(visualMaps.length ? { visualMap: visualMaps } : {}),
     ...(config.zoom
