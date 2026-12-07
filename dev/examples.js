@@ -114,6 +114,29 @@ export const groups = [
     title: "Energy flow",
     examples: [
       {
+        id: "flow-details",
+        title: "Energy distribution with today's totals",
+        text: "`flow_extra` puts more values into a circle, below the live value: today's energy, the battery level, import and export. With `flow_threshold` a few watts of standby do not count as a flow, so nothing moves when nothing really flows.",
+        height: 380,
+        config: {
+          type: T,
+          chart_type: "flow",
+          flow_style: "circles",
+          flow_hub: "Total",
+          flow_threshold: 0.02,
+          height: 330,
+          header: { show: true, title: "Energy distribution" },
+          all_series_config: { float_precision: 1 },
+          series: [
+            { entity: "sensor.pv_power", name: "Solar", flow: "in", color: "#f59e0b", flow_extra: ["sensor.pv_energy_today"] },
+            { entity: "sensor.grid_power", name: "Grid", color: "#ef4444", flow_extra: [{ entity: "sensor.grid_import_today", label: "←" }, { entity: "sensor.grid_export_today", label: "→" }] },
+            { entity: "sensor.battery_power", name: "Battery", color: "#22c55e", flow_extra: ["sensor.battery_soc"] },
+            { entity: "sensor.house_power", name: "House", flow: "out", color: "#3b82f6", flow_extra: ["sensor.house_energy_today"] },
+            { entity: "sensor.wallbox_power", name: "Wallbox", flow: "out", color: "#a855f7" },
+          ],
+        },
+      },
+      {
         id: "flow-circles",
         title: "Energy distribution as circles",
         text: "Sources on the left, consumers on the right, the total in the middle. Dots travel in the direction of the flow; more power means a thicker line and faster dots. Sensors that change sign (grid, battery) switch sides on their own.",

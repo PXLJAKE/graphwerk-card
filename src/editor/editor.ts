@@ -113,6 +113,7 @@ export class GraphwerkCardEditor extends LitElement {
       min: s.min,
       max: s.max,
       flow: s.flow ?? "auto",
+      flow_extra: (Array.isArray(s.flow_extra) ? (s.flow_extra as unknown[]) : []).map((x) => (typeof x === "string" ? x : (x as { entity: string }).entity)),
       calc: normalizeCalc(s.calc)[0]?.type ?? "none",
       calc_window: normalizeCalc(s.calc)[0]?.window,
     };
@@ -140,6 +141,7 @@ export class GraphwerkCardEditor extends LitElement {
             ...(chart === "gauge" ? [{ name: "min", selector: number }, { name: "max", selector: number }] : []),
           ],
         },
+        ...(chart === "flow" && this._config.flow_style === "circles" ? [{ name: "flow_extra", selector: { entity: { multiple: true } } }] : []),
         { name: "attribute", selector: { attribute: { entity_id: entity } } },
       ];
     }
@@ -235,6 +237,13 @@ export class GraphwerkCardEditor extends LitElement {
     ];
   }
 
+  /** Keeps labels and units written in YAML for entities that are still selected. */
+  private _mergeExtras(old: unknown, ids: string[]): unknown[] | undefined {
+    const before = Array.isArray(old) ? old : [];
+    const list = ids.map((id) => before.find((x) => typeof x === "object" && x !== null && (x as { entity?: string }).entity === id) ?? id);
+    return list.length ? list : undefined;
+  }
+
   private _changeSeries(index: number, v: Record<string, unknown>): void {
     const s = (this._config.series ?? [])[index] ?? {};
     const chart = (this._config.chart_type as string) ?? "line";
@@ -249,6 +258,7 @@ export class GraphwerkCardEditor extends LitElement {
           attribute: v.attribute || undefined,
           ...(chart === "gauge" ? { min: num(v.min), max: num(v.max) } : {}),
           ...(chart === "flow" ? { flow: v.flow === "in" || v.flow === "out" ? v.flow : undefined } : {}),
+          ...(chart === "flow" && Array.isArray(v.flow_extra) ? { flow_extra: this._mergeExtras(s.flow_extra, v.flow_extra as string[]) } : {}),
         }),
       );
       return;
@@ -389,13 +399,15 @@ export class GraphwerkCardEditor extends LitElement {
             [
               { name: "flow_style", selector: select([["bands", this.t.o.flow_bands], ["circles", this.t.o.flow_circles]]) },
               { type: "grid", name: "", schema: [{ name: "flow_hub", selector: { text: {} } }, ...(this._config.flow_style === "circles" ? [{ name: "flow_animation", selector: { boolean: {} } }] : [{ name: "flow_rest", selector: { text: {} } }])] },
+              { name: "flow_threshold", selector: { number: { mode: "box", min: 0, step: "any" } } },
             ],
-            { flow_style: this._config.flow_style ?? "bands", flow_hub: this._config.flow_hub, flow_rest: this._config.flow_rest, flow_animation: this._config.flow_animation !== false },
+            { flow_style: this._config.flow_style ?? "bands", flow_hub: this._config.flow_hub, flow_rest: this._config.flow_rest, flow_animation: this._config.flow_animation !== false, flow_threshold: this._config.flow_threshold },
             (v) => {
               let c = setPath(this._config, "flow_style", v.flow_style === "circles" ? "circles" : undefined);
               c = setPath(c, "flow_hub", v.flow_hub || undefined);
               c = setPath(c, "flow_rest", v.flow_rest || undefined);
               c = setPath(c, "flow_animation", v.flow_animation === false ? false : undefined);
+              c = setPath(c, "flow_threshold", typeof v.flow_threshold === "number" && v.flow_threshold > 0 ? v.flow_threshold : undefined);
               this._emit(c);
             },
           )

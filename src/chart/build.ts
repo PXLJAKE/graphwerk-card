@@ -26,6 +26,8 @@ export interface SeriesInput {
   compare?: Point[];
   /** Lowest and highest value per time step, drawn as a pale band around the line. */
   band?: { min: Point[]; max: Point[] };
+  /** Flow circles: ready-made texts of the extra values (flow_extra), resolved by the card. */
+  extras?: string[];
 }
 
 export interface BuildContext {

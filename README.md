@@ -278,6 +278,61 @@ series:
 
 ### Energy flow
 
+#### Energy distribution with today's totals
+
+`flow_extra` puts more values into a circle, below the live value: today's energy, the battery level, import and export. With `flow_threshold` a few watts of standby do not count as a flow, so nothing moves when nothing really flows.
+
+<img src="docs/images/examples/flow-details.png" alt="Energy distribution with today's totals (example data)" width="460">
+
+<details>
+<summary>YAML</summary>
+
+```yaml
+type: custom:graphwerk-card
+chart_type: flow
+flow_style: circles
+flow_hub: Total
+flow_threshold: 0.02
+height: 330
+header:
+  show: true
+  title: Energy distribution
+all_series_config:
+  float_precision: 1
+series:
+  - entity: sensor.pv_power
+    name: Solar
+    flow: in
+    color: '#f59e0b'
+    flow_extra:
+      - sensor.pv_energy_today
+  - entity: sensor.grid_power
+    name: Grid
+    color: '#ef4444'
+    flow_extra:
+      - entity: sensor.grid_import_today
+        label: ←
+      - entity: sensor.grid_export_today
+        label: →
+  - entity: sensor.battery_power
+    name: Battery
+    color: '#22c55e'
+    flow_extra:
+      - sensor.battery_soc
+  - entity: sensor.house_power
+    name: House
+    flow: out
+    color: '#3b82f6'
+    flow_extra:
+      - sensor.house_energy_today
+  - entity: sensor.wallbox_power
+    name: Wallbox
+    flow: out
+    color: '#a855f7'
+```
+
+</details>
+
 #### Energy distribution as circles
 
 Sources on the left, consumers on the right, the total in the middle. Dots travel in the direction of the flow; more power means a thicker line and faster dots. Sensors that change sign (grid, battery) switch sides on their own.
@@ -963,6 +1018,7 @@ Everything can be set in the visual editor. For YAML, these are the options.
 | `update_interval` | How often the history is reloaded completely. New values arrive right away anyway. | `10min` |
 | `all_series_config` | Options applied to every series. | |
 | `flow_style`, `flow_hub`, `flow_rest`, `flow_animation` | For `flow`: `bands` or `circles`, the label in the middle, the label for the unlisted rest, moving dots on or off. | `bands` |
+| `flow_threshold` | For `flow`: values up to this size count as "nothing flows" (no dots, dashed circle), e.g. `10` for a few watts of standby. | `0` |
 | `xy_histograms`, `xy_density` | For `xy`: distribution at the edges, coloured density. | `false` |
 | `locale` | Language for numbers and dates. | Home Assistant language |
 
@@ -996,6 +1052,7 @@ Everything can be set in the visual editor. For YAML, these are the options.
 | `side` | For `mirror`: `top` or `bottom`. | |
 | `min`, `max` | For `gauge`: start and end of the ring. | 0 to 100 % or the next round number |
 | `flow` | For `flow`: `in` (source) or `out` (consumer). Without it the sign decides. | by sign |
+| `flow_extra` | For `flow` with circles: more values in the circle below the live value, e.g. today's energy or the battery level. A list of entity ids, or of `{ entity, attribute, label, unit, float_precision }`. | none |
 | `transform`, `data_generator` | JavaScript as in apexcharts-card, for cases that need code. | |
 
 ## Coming from apexcharts-card
