@@ -3,6 +3,7 @@ import { ConfigError, normalizeConfig, type GraphwerkConfig, type SeriesConfig }
 import type { ECharts } from "./chart/engine";
 import { loadChartModule } from "./chart/modules";
 import { buildOption, DEFAULT_PALETTE, formatNumber, valueAt, type SeriesInput, type Theme } from "./chart/build";
+import { calcUnit } from "./data/calc";
 import { parseDuration } from "./data/duration";
 import { appendLive, currentValue, loadSeries } from "./data/series";
 import { computeWindow } from "./data/span";
@@ -12,6 +13,8 @@ const VERSION = "__VERSION__";
 const RENDER_THROTTLE_MS = 1000;
 const TICK_MS = 60_000;
 const DEFAULT_RELOAD = "10min";
+// Chart types with a time axis; only these can be moved to an earlier period.
+const TIME_CHARTS: readonly string[] = ["line", "mirror", "heatmap", "histogram", "xy"];
 
 interface HomeAssistant extends HassLike {
   locale?: { language?: string };
@@ -24,6 +27,8 @@ export class GraphwerkCard extends LitElement {
     _config: { state: true },
     _error: { state: true },
     _loading: { state: true },
+    _shift: { state: true },
+    _span: { state: true },
   };
 
   private _hass?: HomeAssistant;
@@ -33,6 +38,9 @@ export class GraphwerkCard extends LitElement {
   private _points: Point[][] = [];
   private _compare: Array<Point[] | undefined> = [];
   private _zoom?: [number, number];
+  /** Range buttons: how many windows back (0 = the configured window) and a chosen window length. */
+  private _shift = 0;
+  private _span?: string;
   private _chart?: ECharts;
   private _resize?: ResizeObserver;
   private _visibility?: IntersectionObserver;
@@ -68,6 +76,8 @@ export class GraphwerkCard extends LitElement {
       throw new ConfigError(String(e));
     }
     this._points = [];
+    this._shift = 0;
+    this._span = undefined;
     if (this._hass) void this._reload();
   }
 
@@ -84,7 +94,7 @@ export class GraphwerkCard extends LitElement {
     this._config.series.forEach((s, i) => {
       if (hass.states[s.entity] === old.states[s.entity]) return;
       changed = true;
-      if (this._points[i]) this._points[i] = appendLive(this._points[i], hass, s);
+      if (this._points[i] && !this._shift) this._points[i] = appendLive(this._points[i], hass, s);
     });
     if (changed) {
       this.requestUpdate(); // header states
@@ -157,7 +167,8 @@ export class GraphwerkCard extends LitElement {
     const token = ++this._loadToken;
     this._lastReload = Date.now();
     this._loading = this._points.length === 0;
-    const [start, end] = computeWindow(config.graph_span, config.span);
+    const [start, end] = this._window();
+    const live = !this._shift;
     try {
       const [points, compare] = await Promise.all([
         Promise.all(config.series.map((s) => loadSeries(hass, this._dataConfig(config, s), start, end))),
@@ -165,7 +176,7 @@ export class GraphwerkCard extends LitElement {
       ]);
       if (token !== this._loadToken) return; // a newer config or reload won
       this._compare = compare;
-      this._points = points.map((p, i) => appendLive(p, this._hass ?? hass, this._dataConfig(config, config.series[i])));
+      this._points = live ? points.map((p, i) => appendLive(p, this._hass ?? hass, this._dataConfig(config, config.series[i]))) : points;
       this._error = undefined;
       this.requestUpdate(); // header values of attribute series
     } catch (e) {
@@ -174,6 +185,30 @@ export class GraphwerkCard extends LitElement {
     }
     this._loading = false;
     this._scheduleChart(true);
+  }
+
+  /** The visible time window, including the choice made with the range buttons. */
+  private _window(now = Date.now()): [number, number] {
+    const config = this._config!;
+    let span = config.span;
+    // A chosen length ends where the configured window ends (end of today, of this week, …).
+    if (this._span && span?.start) span = { ...span, start: undefined, end: span.start };
+    const [start, end] = computeWindow(this._span ?? config.graph_span, span, now);
+    const shift = this._shift * (end - start);
+    return [start + shift, end + shift];
+  }
+
+  private _move(step: number): void {
+    this._shift = Math.min(0, this._shift + step);
+    this._zoom = undefined;
+    void this._reload();
+  }
+
+  private _pickSpan(span: string): void {
+    this._span = span === this._config?.graph_span ? undefined : span;
+    this._shift = 0;
+    this._zoom = undefined;
+    void this._reload();
   }
 
   /** A heatmap needs exactly one value per hour, whatever the series says. */
@@ -247,7 +282,7 @@ export class GraphwerkCard extends LitElement {
     }
     this._dirty = false;
     const now = Date.now();
-    const [start, end] = computeWindow(config.graph_span, config.span, now);
+    const [start, end] = this._window(now);
     const inputs: SeriesInput[] = config.series.map((s, i) => ({
       cfg: s,
       name: this._seriesName(s),
@@ -272,7 +307,8 @@ export class GraphwerkCard extends LitElement {
   private _seriesUnit(s: SeriesConfig): string {
     if (s.unit !== undefined) return s.unit;
     const unit = this._entity(s)?.attributes.unit_of_measurement;
-    return !s.attribute && typeof unit === "string" ? unit : "";
+    const own = !s.attribute && typeof unit === "string" ? unit : "";
+    return s.calc ? calcUnit(own, s.calc) : own;
   }
 
   private _locale(): string {
@@ -302,7 +338,7 @@ export class GraphwerkCard extends LitElement {
     return html`<div class="states">
       ${shown.map(({ s, i }) => {
         // Series from an attribute list (prices, forecasts) show the value that is valid right now.
-        const value = s.data_path || s.data_generator
+        const value = s.data_path || s.data_generator || s.calc
           ? valueAt(this._points[i] ?? [], Date.now())
           : currentValue(this._hass!, s);
         const shownValue = value === null ? "–" : formatNumber(value, s.float_precision ?? 1, this._locale());
@@ -316,6 +352,37 @@ export class GraphwerkCard extends LitElement {
     </div>`;
   }
 
+  private _rangeLabel(): string {
+    const [start, end] = this._window();
+    const locale = this._locale();
+    const day = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" });
+    const last = end - 1;
+    if (new Date(start).toDateString() === new Date(last).toDateString()) {
+      if (end - start >= 86_400_000) return day.format(start);
+      const time = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" });
+      return `${day.format(start)}, ${time.format(start)} – ${time.format(end)}`;
+    }
+    return `${day.format(start)} – ${day.format(last)}`;
+  }
+
+  private _nav() {
+    const config = this._config!;
+    if (!config.range_buttons || !TIME_CHARTS.includes(config.chart_type ?? "line")) return nothing;
+    const ranges = Array.isArray(config.range_buttons) ? config.range_buttons.filter((r) => parseDuration(r)) : [];
+    const active = this._span ?? config.graph_span;
+    const de = this._locale().startsWith("de");
+    return html`<div class="nav">
+      <button title=${de ? "Früher" : "Earlier"} @click=${() => this._move(-1)}>‹</button>
+      <button title=${de ? "Später" : "Later"} ?disabled=${this._shift >= 0} @click=${() => this._move(1)}>›</button>
+      ${this._shift
+        ? html`<span class="range">${this._rangeLabel()}</span>
+            <button class="chip" @click=${() => this._move(-this._shift)}>${de ? "Jetzt" : "Now"}</button>`
+        : nothing}
+      <span class="spacer"></span>
+      ${ranges.map((r) => html`<button class="chip ${r === active ? "active" : ""}" @click=${() => this._pickSpan(r)}>${r}</button>`)}
+    </div>`;
+  }
+
   protected render() {
     if (!this._config) return nothing;
     const header = this._config.header;
@@ -325,6 +392,7 @@ export class GraphwerkCard extends LitElement {
       ${showHeader
         ? html`<div class="header">${header?.title ? html`<h1 class="title">${header.title}</h1>` : nothing}${this._headerStates()}</div>`
         : nothing}
+      ${this._nav()}
       ${this._error ? html`<div class="error">${this._error}</div>` : nothing}
       <div class="chart ${this._loading ? "loading" : ""}" style=${height ? `height:${height}px;flex:none` : ""}></div>
     </ha-card>`;
@@ -378,6 +446,43 @@ export class GraphwerkCard extends LitElement {
     .name {
       font-size: 0.8rem;
       color: var(--secondary-text-color);
+    }
+    .nav {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin: 0 4px 6px;
+      font-size: 0.8rem;
+      color: var(--secondary-text-color);
+    }
+    .nav .spacer {
+      flex: 1;
+    }
+    .nav .range {
+      margin: 0 4px;
+    }
+    .nav button {
+      min-width: 28px;
+      height: 28px;
+      padding: 0 8px;
+      border: 1px solid var(--divider-color, rgba(127, 127, 127, 0.3));
+      border-radius: 14px;
+      background: none;
+      color: var(--primary-text-color);
+      font: inherit;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .nav button:hover:not(:disabled) {
+      background: var(--secondary-background-color, rgba(127, 127, 127, 0.12));
+    }
+    .nav button:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+    .nav button.active {
+      border-color: var(--primary-color, #3b82f6);
+      color: var(--primary-color, #3b82f6);
     }
     .chart {
       flex: 1;

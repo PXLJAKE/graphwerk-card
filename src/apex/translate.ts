@@ -53,6 +53,7 @@ const MAIN: Record<string, [ReportStatus, string?]> = {
   color_list: [OK],
   palette: [OK],
   zoom: [OK],
+  range_buttons: [OK],
   lines: [OK],
   flow_hub: [OK],
   flow_rest: [OK],
@@ -88,6 +89,7 @@ const SERIES: Record<string, [ReportStatus, string?]> = {
   min: [OK],
   max: [OK],
   flow: [OK],
+  calc: [OK],
   header_actions: [UNSUPPORTED, "Aktionen beim Tippen auf Werte kommen in einer späteren Version."],
 };
 

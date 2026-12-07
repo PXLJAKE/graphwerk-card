@@ -1,4 +1,5 @@
 import { pointsFromAttribute, type DataPathConfig } from "./attribute";
+import { applyCalc } from "./calc";
 import { DataCache } from "./cache";
 import { parseDuration } from "./duration";
 import { groupPoints, type GroupByConfig } from "./group";
@@ -17,6 +18,11 @@ export interface SeriesDataConfig {
   /** Shows older data in the current window, e.g. "-1d" draws yesterday on top of today. */
   offset?: string;
   invert?: boolean;
+  /**
+   * Calculation without code: moving_average, change (per hour), sum, integral, delta or trend.
+   * Short form `calc: change`, with options `calc: { type: moving_average, window: 30min }`, or a list.
+   */
+  calc?: unknown;
   /** Expert: JavaScript returning [[time, value], …] (apexcharts-card compatible). */
   data_generator?: string;
   /** Expert: JavaScript converting each raw value `x` to a number (apexcharts-card compatible). */
@@ -61,7 +67,7 @@ export async function loadSeries(hass: HassLike, cfg: SeriesDataConfig, start: n
   if (offset) points = points.map(([t, v]) => [t - offset, v]);
   points = groupPoints(points, start, end, cfg.group_by);
   if (cfg.invert) points = points.map(([t, v]) => [t, v === null ? null : -v]);
-  return points;
+  return cfg.calc ? applyCalc(points, cfg.calc) : points;
 }
 
 /**
@@ -69,7 +75,7 @@ export async function loadSeries(hass: HassLike, cfg: SeriesDataConfig, start: n
  * stays live without reloading history. Returns the same array when nothing changed.
  */
 export function appendLive(points: Point[], hass: HassLike, cfg: SeriesDataConfig): Point[] {
-  if (cfg.data_path || cfg.data_generator || cfg.statistics || cfg.offset || (cfg.group_by?.func && cfg.group_by.func !== "raw")) return points;
+  if (cfg.data_path || cfg.data_generator || cfg.statistics || cfg.offset || cfg.calc || (cfg.group_by?.func && cfg.group_by.func !== "raw")) return points;
   const entity = hass.states[cfg.entity];
   if (!entity?.last_updated) return points;
   const time = Date.parse(entity.last_updated);

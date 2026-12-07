@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), versions fol
 
 ## Unreleased
 
+- Calculations without code (`calc` per series): `moving_average` (smooths noisy curves), `change` (rate per hour), `sum` (running total), `integral` (area under the curve, W becomes Wh), `delta` (difference to the first value) and `trend` (best-fitting straight line). Several steps can be chained in a list. The unit follows the calculation (`°C/h`, `Wh`).
+- Time range buttons (`range_buttons`): arrows page to earlier periods, and with a list such as `[24h, 7d, 30d]` the range can be switched right on the card.
+- Both can be set in the visual editor.
+
 ## 0.4.0 - 2026-12-07
 
 - Six new chart types, each in its own small file that is only downloaded when a card uses it:
