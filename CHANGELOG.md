@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), versions fol
 
 ## Unreleased
 
+- Energy flow as circles (`flow_style: circles`): every source and consumer is a circle, dots travel along the lines in the direction of the flow. Dots stop for users who prefer reduced motion, with `flow_animation: false`, and while the card is off screen.
+- Band from lowest to highest value (`band: true` per series), pale behind the line.
+- Several chart areas below each other with a shared time axis (`panel: 2` per series): zoom, pointer and tooltip move together.
+- Scatter charts (`xy`) can show the distribution at the edges (`xy_histograms`) and a coloured density behind the dots (`xy_density`).
+- Toolbar (`toolbar: true`): zoom in, zoom out, reset zoom and save the chart as an image.
+- All of the above can be set in the visual editor.
+
 ## 0.5.0 - 2026-12-07
 
 - Calculations without code (`calc` per series): `moving_average` (smooths noisy curves), `change` (rate per hour), `sum` (running total), `integral` (area under the curve, W becomes Wh), `delta` (difference to the first value) and `trend` (best-fitting straight line). Several steps can be chained in a list. The unit follows the calculation (`°C/h`, `Wh`).
