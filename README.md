@@ -1,5 +1,10 @@
 # Graphwerk
 
+[![Release](https://img.shields.io/github/v/release/PXLJAKE/graphwerk-card)](https://github.com/PXLJAKE/graphwerk-card/releases)
+[![HACS validation](https://github.com/PXLJAKE/graphwerk-card/actions/workflows/hacs.yml/badge.svg)](https://github.com/PXLJAKE/graphwerk-card/actions/workflows/hacs.yml)
+[![CI](https://github.com/PXLJAKE/graphwerk-card/actions/workflows/ci.yml/badge.svg)](https://github.com/PXLJAKE/graphwerk-card/actions/workflows/ci.yml)
+[![License](https://img.shields.io/github/license/PXLJAKE/graphwerk-card)](LICENSE)
+
 Modern chart card for Home Assistant dashboards, built on [Apache ECharts](https://echarts.apache.org/).
 A successor for the archived `apexcharts-card`: your existing YAML keeps working after changing the card type.
 
@@ -20,11 +25,19 @@ A successor for the archived `apexcharts-card`: your existing YAML keeps working
 
 All images on this page are drawn from example data.
 
+**Contents:** [Installation](#installation) · [Quick start](#quick-start) · [Examples](#examples) · [Options](#options) · [Coming from apexcharts-card](#coming-from-apexcharts-card) · [Questions and answers](#questions-and-answers) · [Development](#development)
+
 ## Installation
 
-1. Open **HACS** in Home Assistant (since Home Assistant 2026.11: **Settings → Marketplace**).
-2. Menu (⋮) → **Custom repositories** → add `https://github.com/PXLJAKE/graphwerk-card`, type **Dashboard**.
-3. Search for **Graphwerk**, download it and reload the browser.
+Graphwerk is installed through HACS, which is called **Marketplace** since Home Assistant 2026.11. It needs Home Assistant 2025.1 or newer.
+
+[![Open this repository in your Home Assistant](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=PXLJAKE&repository=graphwerk-card&category=plugin)
+
+1. Click the button above, or open **HACS** (**Settings → Marketplace**), choose **Custom repositories** in the menu (⋮) and add `https://github.com/PXLJAKE/graphwerk-card` with the type **Dashboard**.
+2. Search for **Graphwerk** and download it.
+3. Reload the browser. The card is now in the card picker as **Graphwerk**.
+
+Without HACS: download all `.js` files of the [latest release](https://github.com/PXLJAKE/graphwerk-card/releases/latest) into `config/www/graphwerk/` and add `/local/graphwerk/graphwerk-card.js` as a dashboard resource of the type **JavaScript module**. The files belong together, so copy all of them.
 
 ## Quick start
 
@@ -1084,6 +1097,26 @@ For prices and forecasts you often no longer need a `data_generator`: `data_path
 - **Performance.** Long time ranges with many sensors are fastest with `group_by` or `statistics`, because far fewer points are drawn.
 - **Moving dots** in the circle flow stop while the card is off screen and for users who prefer reduced motion. `flow_animation: false` turns them off completely.
 - **Privacy.** The card only talks to your own Home Assistant. It loads nothing from the internet.
+
+## Questions and answers
+
+**The card does not show up after installing.**
+Reload the browser without cache (Ctrl + F5, in the app: Settings → Companion app → Debugging → Reset frontend cache). After an update the old files are often still cached.
+
+**Can apexcharts-card stay installed?**
+Yes. Both cards work side by side, so you can move over one card at a time.
+
+**My chart is slow or shows far too many points.**
+Add `group_by` (for example `func: avg`, `duration: 15m`) or use `statistics`. Home Assistant then delivers a few hundred values instead of tens of thousands.
+
+**Something from apexcharts-card looks different or is missing.**
+Paste the YAML into the editor under **Import apexcharts-card config**. It lists what was adapted and what is not supported yet. If something important is missing, [open an issue](https://github.com/PXLJAKE/graphwerk-card/issues) with the YAML of the card.
+
+**Why is there no 3D chart?**
+3D needs a second large library. Graphwerk is meant to stay light on small devices such as a Raspberry Pi or a wall tablet.
+
+**Does the card send data anywhere?**
+No. It only reads from your own Home Assistant and loads nothing from the internet.
 
 ## Development
 
