@@ -77,7 +77,9 @@ export function groupPoints(points: Point[], start: number, end: number, cfg: Gr
     if (value === null) {
       // Default "last" like apexcharts-card: an hour without change keeps the previous value.
       const fill = cfg?.fill ?? "last";
-      if (fill === "last") value = previous;
+      // Hours that have not started yet stay empty instead of repeating the newest value.
+      if (first + i * size > Date.now()) value = null;
+      else if (fill === "last") value = previous;
       else if (fill === "zero") value = 0;
     }
     if (values.length) previous = values[values.length - 1];

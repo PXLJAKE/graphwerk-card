@@ -406,7 +406,7 @@ export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx:
     addMark(axisIndex(line.yaxis_id), {
       yAxis: line.value,
       lineStyle: { color, type: [6, 4], width: 1.2 },
-      label: { show: !!line.label, formatter: line.label ?? "", color, position: "insideEndTop", fontSize: 11 },
+      label: { show: !!line.label, formatter: line.label ?? "", color, position: "insideEndTop", fontSize: 11, textBorderColor: theme.background, textBorderWidth: 3 },
     });
   }
   marks.forEach((data, axis) => {

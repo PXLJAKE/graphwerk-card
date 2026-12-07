@@ -249,7 +249,9 @@ export class GraphwerkCard extends LitElement {
   private _dataConfig(config: GraphwerkConfig, s: SeriesConfig): SeriesConfig {
     if (config.chart_type !== "heatmap") return s;
     const func = s.group_by?.func && s.group_by.func !== "raw" ? s.group_by.func : "avg";
-    return { ...s, group_by: { func, duration: "1h", fill: "null" } };
+    // Home Assistant stores a value only when it changes, so an hour without rows keeps the last value
+    // (e.g. solar power stays 0 all night).
+    return { ...s, group_by: { func, duration: "1h", fill: "last" } };
   }
 
   /** Loads the lowest and highest value per time step for `band: true`. */
