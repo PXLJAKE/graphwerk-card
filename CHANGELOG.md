@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), versions fol
 
 ## Unreleased
 
+- Documentation website in English and German (sources in `website/`). From the next release on it is attached to every stable release as `graphwerk-docs-<version>.zip`.
+
 ## 0.7.0 - 2026-12-07
 
 - Energy flow as circles: more values per circle (`flow_extra`), shown small below the live value, e.g. today's energy, the battery level, import and export. Live power and daily totals are visible at the same time.
