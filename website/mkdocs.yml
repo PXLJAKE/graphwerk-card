@@ -1,0 +1,138 @@
+site_name: Graphwerk
+site_description: Documentation for Graphwerk, the chart card for Home Assistant dashboards built on Apache ECharts.
+# Placeholder domain. build.sh removes it after the build, so every link starts
+# with /docs/graphwerk/ and the folder works on any domain.
+site_url: https://graphwerk.invalid/docs/graphwerk/
+# No repo_url on purpose: the theme would then ask the GitHub API for stars on
+# every visit. The site makes no requests to other servers (fonts are off too).
+docs_dir: docs
+site_dir: dist/graphwerk
+strict: true
+validation:
+  anchors: warn
+  omitted_files: warn
+  absolute_links: warn
+  unrecognized_links: warn
+
+theme:
+  name: material
+  icon:
+    logo: material/chart-areaspline
+  font: false
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - search.highlight
+    - search.suggest
+    - content.code.copy
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: amber
+      toggle:
+        icon: material/weather-night
+        name: Dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: amber
+      toggle:
+        icon: material/weather-sunny
+        name: Light mode
+
+extra:
+  generator: false
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/PXLJAKE/graphwerk-card
+      name: Graphwerk on GitHub
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences
+
+plugins:
+  - search
+  - i18n:
+      docs_structure: folder
+      fallback_to_default: true
+      reconfigure_material: true
+      reconfigure_search: true
+      languages:
+        - locale: en
+          default: true
+          name: English
+          build: true
+        - locale: de
+          name: Deutsch
+          build: true
+          site_description: Dokumentation zu Graphwerk, der Diagramm-Karte für Home-Assistant-Dashboards auf Basis von Apache ECharts.
+          nav_translations:
+            Home: Start
+            Installation: Installation
+            Your first card: Deine erste Karte
+            Chart types: Diagrammarten
+            Over time: Zeitverlauf
+            Donut and pie: Donut und Torte
+            Mirrored: Gespiegelt
+            Gauge and rings: Tacho und Ringe
+            Ranking: Rangliste
+            Heatmap: Heatmap
+            Histogram: Histogramm
+            Scatter: Punktwolke
+            Energy flow: Energiefluss
+            Data: Daten
+            Time range: Zeitraum
+            Grouping and statistics: Gruppieren und Statistik
+            Prices and forecasts: Preise und Prognosen
+            Calculations: Berechnungen
+            Display: Anzeige
+            Styles and colours: Stile und Farben
+            Marks and comparison: Markierungen und Vergleich
+            Several charts on one time axis: Mehrere Diagramme auf einer Zeitachse
+            Buttons and zoom: Knöpfe und Zoom
+            All options: Alle Optionen
+            Coming from apexcharts-card: Umstieg von apexcharts-card
+            FAQ: FAQ
+            Troubleshooting: Fehlersuche
+            Changelog: Changelog
+            Contributing: Mitmachen
+
+nav:
+  - Home: index.md
+  - Installation: installation.md
+  - Your first card: first-card.md
+  - Chart types:
+      - Over time: charts/time.md
+      - Donut and pie: charts/shares.md
+      - Mirrored: charts/mirror.md
+      - Gauge and rings: charts/gauge.md
+      - Ranking: charts/ranking.md
+      - Heatmap: charts/heatmap.md
+      - Histogram: charts/histogram.md
+      - Scatter: charts/scatter.md
+      - Energy flow: charts/flow.md
+  - Data:
+      - Time range: data/time-range.md
+      - Grouping and statistics: data/grouping.md
+      - Prices and forecasts: data/attributes.md
+      - Calculations: data/calculations.md
+  - Display:
+      - Styles and colours: display/styles.md
+      - Marks and comparison: display/marks.md
+      - Several charts on one time axis: display/panels.md
+      - Buttons and zoom: display/controls.md
+  - All options: reference.md
+  - Coming from apexcharts-card: migration.md
+  - FAQ: faq.md
+  - Troubleshooting: troubleshooting.md
+  - Changelog: changelog.md
+  - Contributing: contributing.md
