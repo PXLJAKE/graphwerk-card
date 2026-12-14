@@ -1,6 +1,6 @@
 # Umstieg von apexcharts-card
 
-Das Repository der `apexcharts-card` wurde im Dezember 2026 archiviert. Graphwerk liest dasselbe Konfigurationsformat, du kannst also Karte für Karte umziehen. Beide Karten können nebeneinander installiert bleiben.
+Graphwerk liest das Konfigurationsformat der `apexcharts-card` 2.x, du kannst also Karte für Karte umziehen. Optionen, die mit apexcharts-card 3.0 dazukamen, sind noch nicht abgedeckt. Der Übernahme-Bericht im Editor zeigt dir, was nicht übernommen wurde. Beide Karten können nebeneinander installiert bleiben.
 
 ## Zwei Wege
 

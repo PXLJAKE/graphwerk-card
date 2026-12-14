@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/github/license/PXLJAKE/graphwerk-card)](LICENSE)
 
 Modern chart card for Home Assistant dashboards, built on [Apache ECharts](https://echarts.apache.org/).
-A successor for the archived `apexcharts-card`: your existing YAML keeps working after changing the card type.
+An alternative to `apexcharts-card` that reads its configuration format: your existing YAML keeps working after changing the card type.
 
 ![Graphwerk cards in the light theme (example data)](docs/images/overview-light.png)
 

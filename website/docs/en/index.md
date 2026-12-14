@@ -2,7 +2,7 @@
 
 **A modern chart card for Home Assistant dashboards, built on Apache ECharts.**
 
-Graphwerk draws your sensors as lines, areas, columns, donuts, gauges, heatmaps, scatter charts and energy flows. It is a successor for the archived `apexcharts-card`: existing YAML keeps working after changing the card type, and everything can also be set in a visual editor.
+Graphwerk draws your sensors as lines, areas, columns, donuts, gauges, heatmaps, scatter charts and energy flows. It is an alternative to `apexcharts-card` that reads its configuration format: existing YAML keeps working after changing the card type, and everything can also be set in a visual editor.
 
 ![Graphwerk cards in the light theme](../assets/overview-light.png)
 
