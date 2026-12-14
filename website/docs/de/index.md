@@ -2,7 +2,7 @@
 
 **Eine moderne Diagramm-Karte für Home-Assistant-Dashboards, gebaut auf Apache ECharts.**
 
-Graphwerk zeichnet deine Sensoren als Linien, Flächen, Balken, Donuts, Tachos, Heatmaps, Punktwolken und Energieflüsse. Die Karte ist ein Nachfolger der archivierten `apexcharts-card`: vorhandenes YAML funktioniert weiter, wenn du den Kartentyp änderst, und alles lässt sich auch in einem visuellen Editor einstellen.
+Graphwerk zeichnet deine Sensoren als Linien, Flächen, Balken, Donuts, Tachos, Heatmaps, Punktwolken und Energieflüsse. Die Karte ist eine Alternative zur `apexcharts-card` und liest deren Konfigurationsformat: vorhandenes YAML funktioniert weiter, wenn du den Kartentyp änderst, und alles lässt sich auch in einem visuellen Editor einstellen.
 
 ![Graphwerk-Karten im hellen Design](../assets/overview-light.png)
 

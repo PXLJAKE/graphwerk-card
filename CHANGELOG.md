@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), versions fol
 
 ## Unreleased
 
+- Documentation: `apexcharts-card` is no longer described as archived. The project is active again and released 3.0.0.
+
 ## 0.7.1 - 2026-12-14
 
 - Security: tooltips escape names, units and colours before they are shown. A name or unit containing markup (for example from an integration or MQTT discovery) is now displayed as text and no longer runs as HTML.

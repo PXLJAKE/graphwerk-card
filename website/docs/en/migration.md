@@ -1,6 +1,6 @@
 # Coming from apexcharts-card
 
-The `apexcharts-card` repository was archived in December 2026. Graphwerk reads the same configuration format, so you can move over one card at a time. Both cards can stay installed side by side.
+Graphwerk reads the configuration format of `apexcharts-card` 2.x, so you can move over one card at a time. Options added in apexcharts-card 3.0 are not covered yet; the import report in the editor tells you what was not taken over. Both cards can stay installed side by side.
 
 ## Two ways
 
