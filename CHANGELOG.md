@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), versions fol
 
 ## Unreleased
 
+## 0.7.1 - 2026-12-14
+
 - Security: tooltips escape names, units and colours before they are shown. A name or unit containing markup (for example from an integration or MQTT discovery) is now displayed as text and no longer runs as HTML.
 - Documentation website in English and German (sources in `website/`). From the next release on it is attached to every stable release as `graphwerk-docs-<version>.zip`.
 

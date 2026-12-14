@@ -2,6 +2,13 @@
 
 Die maßgebliche Liste ist [CHANGELOG.md](https://github.com/PXLJAKE/graphwerk-card/blob/main/CHANGELOG.md) im Repository. Releases stehen auf der [Release-Seite](https://github.com/PXLJAKE/graphwerk-card/releases). Die Einträge sind englisch.
 
+## 0.7.1
+
+Released 2026-12-14.
+
+- Security: tooltips escape names, units and colours before they are shown. A name or unit containing markup (for example from an integration or MQTT discovery) is now displayed as text and no longer runs as HTML.
+- Documentation website in English and German. It is attached to every stable release as `graphwerk-docs-<version>.zip`.
+
 ## 0.7.0
 
 Released 2026-12-07.
