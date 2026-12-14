@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildOption, DEFAULT_PALETTE, type BuildContext, type SeriesInput } from "../src/chart/build";
+import { buildOption, DEFAULT_PALETTE, escapeHtml, type BuildContext, type SeriesInput } from "../src/chart/build";
 import { buildFlowOption, countBins, flowSides, niceCeil, pairSeries, timeShare } from "../src/chart/extra";
 import { normalizeConfig, type GraphwerkConfig } from "../src/config";
 import { translateApex } from "../src/apex/translate";
@@ -180,5 +180,45 @@ describe("flow as circles", () => {
   it("shows extra values below the live value", () => {
     const nodes = option.series.find((s) => s.type === "scatter")!.data;
     expect(nodes[0].label!.formatter()).toBe("{v|–}\n{e|today 4 kWh}\n{n|Solar}");
+  });
+});
+
+describe("tooltips escape names, units and colours", () => {
+  const EVIL = '<img src=x onerror="alert(1)">';
+  const pts: Point[] = [[H, 1], [2 * H, 2], [11 * H, 3]];
+  type Tip = { tooltip: { formatter: (p: unknown) => string } };
+  const safe = (html: string) => {
+    expect(html).toContain("&lt;img");
+    expect(html).not.toContain("<img");
+    expect(html).not.toContain('"alert');
+  };
+
+  it("escapeHtml replaces every character that can leave text or an attribute", () => {
+    expect(escapeHtml(`<a href="x" title='y'>&\``)).toBe("&lt;a href=&quot;x&quot; title=&#39;y&#39;&gt;&amp;&#96;");
+    expect(escapeHtml(undefined)).toBe("");
+  });
+
+  it("line and mirror", () => {
+    for (const chart of ["line", "mirror"]) {
+      const o = build(chart, [{ name: EVIL, unit: EVIL, points: pts }]) as unknown as Tip;
+      safe(o.tooltip.formatter([{ seriesName: EVIL, value: [H, 1], color: '"><img src=x onerror="alert(1)">', axisValue: H }]));
+    }
+  });
+
+  it("pie and donut", () => {
+    for (const chart of ["pie", "donut"]) {
+      const o = build(chart, [{ name: EVIL, unit: EVIL, points: pts }]) as unknown as Tip;
+      safe(o.tooltip.formatter({ name: EVIL, value: 3, percent: 100 }));
+    }
+  });
+
+  it("gauge, ranking, histogram, heatmap, xy and flow", () => {
+    const two = [{ name: EVIL, unit: EVIL, points: pts }, { name: EVIL + "2", unit: EVIL, points: pts }];
+    safe((build("gauge", two) as unknown as Tip).tooltip.formatter({ seriesName: EVIL }));
+    safe((build("ranking", two) as unknown as Tip).tooltip.formatter({ dataIndex: 0 }));
+    safe((build("histogram", two) as unknown as Tip).tooltip.formatter([{ seriesName: EVIL, value: 50, color: '"><img src=x onerror="alert(1)">', dataIndex: 0 }]));
+    safe((build("heatmap", two) as unknown as Tip).tooltip.formatter({ value: [0, 1, 2] }));
+    safe((build("xy", two) as unknown as Tip).tooltip.formatter({ seriesIndex: 0, value: [1, 2] }));
+    safe((build("flow", [{ name: EVIL, unit: EVIL, flow: "in", points: pts }, { name: "Haus", unit: EVIL, flow: "out", points: pts }]) as unknown as Tip).tooltip.formatter({ dataType: "node", name: EVIL, value: 3, data: {} }));
   });
 });

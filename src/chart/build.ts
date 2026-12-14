@@ -62,6 +62,16 @@ function axisLimit(value: number | string | undefined, kind: "min" | "max"): unk
   return Number.isFinite(n) ? n : undefined;
 }
 
+const HTML_ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;" };
+
+/**
+ * Makes text safe to put into a tooltip. ECharts assigns the formatter result to innerHTML, and names,
+ * units and colours come from entities and the card config, so they may contain markup.
+ */
+export function escapeHtml(text: unknown): string {
+  return String(text ?? "").replace(/[&<>"'`]/g, (c) => HTML_ESCAPES[c]);
+}
+
 export function formatNumber(value: number, decimals: number | undefined, locale: string): string {
   const d = decimals ?? (Math.abs(value) >= 100 ? 0 : Math.abs(value) >= 10 ? 1 : 2);
   // Round first and add 0 so that e.g. -0.3 with 0 decimals shows "0", not "-0".
@@ -168,8 +178,8 @@ function buildPieOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx: Bui
       textStyle: { color: theme.text },
       formatter: (p: { name: string; value: number; percent: number }) => {
         const input = units.get(p.name);
-        const unit = input?.unit ? " " + input.unit : "";
-        return `${p.name}: <b>${formatNumber(p.value, input?.cfg.float_precision, locale)}${unit}</b> (${formatNumber(p.percent, 0, locale)} %)`;
+        const unit = input?.unit ? " " + escapeHtml(input.unit) : "";
+        return `${escapeHtml(p.name)}: <b>${formatNumber(p.value, input?.cfg.float_precision, locale)}${unit}</b> (${formatNumber(p.percent, 0, locale)} %)`;
       },
     },
     legend: {
@@ -482,7 +492,7 @@ export function buildOption(config: GraphwerkConfig, inputs: SeriesInput[], ctx:
             const input = units.get(p.seriesName);
             const raw = p.value[1] as number;
             const value = formatNumber(mirror ? Math.abs(raw) : raw, input?.cfg.float_precision, locale);
-            return `<div><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${p.color};margin-right:6px"></span>${p.seriesName}: <b>${value}${input?.unit ? " " + input.unit : ""}</b></div>`;
+            return `<div><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${escapeHtml(p.color)};margin-right:6px"></span>${escapeHtml(p.seriesName)}: <b>${value}${input?.unit ? " " + escapeHtml(input.unit) : ""}</b></div>`;
           });
         return head + rows.join("");
       },
