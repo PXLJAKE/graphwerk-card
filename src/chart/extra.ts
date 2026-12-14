@@ -6,7 +6,7 @@
 import type { GraphwerkConfig } from "../config";
 import { groupPoints } from "../data/group";
 import type { Point } from "../data/types";
-import { formatNumber, hexToRgba, resolvePalette, valueAt, type BuildContext, type SeriesInput } from "./build";
+import { escapeHtml, formatNumber, hexToRgba, resolvePalette, valueAt, type BuildContext, type SeriesInput } from "./build";
 
 type Option = Record<string, unknown>;
 
@@ -88,7 +88,7 @@ export function buildGaugeOption(config: GraphwerkConfig, inputs: SeriesInput[],
   });
   return {
     textStyle: { fontFamily: theme.fontFamily ?? "sans-serif" },
-    tooltip: { ...tooltipBase(ctx), trigger: "item", formatter: (p: { seriesName: string }) => `${p.seriesName}: <b>${values.get(p.seriesName) ?? ""}</b>` },
+    tooltip: { ...tooltipBase(ctx), trigger: "item", formatter: (p: { seriesName: string }) => `${escapeHtml(p.seriesName)}: <b>${escapeHtml(values.get(p.seriesName) ?? "")}</b>` },
     legend: {
       show: showLegend,
       orient: "vertical",
@@ -119,7 +119,7 @@ export function buildRankingOption(config: GraphwerkConfig, inputs: SeriesInput[
     textStyle: { fontFamily: theme.fontFamily ?? "sans-serif" },
     animationDurationUpdate: 300,
     grid: { left: 4, right: 56, top: 6, bottom: 4, containLabel: true },
-    tooltip: { ...tooltipBase(ctx), trigger: "item", formatter: (p: { dataIndex: number }) => `${rows[p.dataIndex].item.input.name}: <b>${text(rows[p.dataIndex])}</b>` },
+    tooltip: { ...tooltipBase(ctx), trigger: "item", formatter: (p: { dataIndex: number }) => `${escapeHtml(rows[p.dataIndex].item.input.name)}: <b>${escapeHtml(text(rows[p.dataIndex]))}</b>` },
     xAxis: { type: "value", show: false },
     yAxis: {
       type: "category",
@@ -194,8 +194,8 @@ export function buildHistogramOption(config: GraphwerkConfig, inputs: SeriesInpu
         if (!params.length) return "";
         const i = params[0].dataIndex;
         const unit = list[0] ? unitOf(list[0].input) : "";
-        const head = `<div style="opacity:.7;margin-bottom:4px">${edge(i)} – ${edge(i + 1)}${unit}</div>`;
-        return head + params.map((p) => `<div><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${p.color};margin-right:6px"></span>${p.seriesName}: <b>${formatNumber(p.value, 1, locale)} %</b></div>`).join("");
+        const head = `<div style="opacity:.7;margin-bottom:4px">${edge(i)} – ${edge(i + 1)}${escapeHtml(unit)}</div>`;
+        return head + params.map((p) => `<div><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${escapeHtml(p.color)};margin-right:6px"></span>${escapeHtml(p.seriesName)}: <b>${formatNumber(p.value, 1, locale)} %</b></div>`).join("");
       },
     },
     xAxis: {
@@ -272,7 +272,7 @@ export function buildHeatmapOption(config: GraphwerkConfig, inputs: SeriesInput[
       ...tooltipBase(ctx),
       trigger: "item",
       formatter: (p: { value: [number, number, number] }) =>
-        `<div style="opacity:.7;margin-bottom:4px">${days[p.value[0]]}, ${hours[p.value[1]]}</div>${item.input.name}: <b>${formatNumber(p.value[2], item.input.cfg.float_precision, locale)}${unitOf(item.input)}</b>`,
+        `<div style="opacity:.7;margin-bottom:4px">${days[p.value[0]]}, ${hours[p.value[1]]}</div>${escapeHtml(item.input.name)}: <b>${formatNumber(p.value[2], item.input.cfg.float_precision, locale)}${escapeHtml(unitOf(item.input))}</b>`,
     },
     visualMap,
     xAxis: { type: "category", data: days, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: theme.secondaryText, hideOverlap: true }, splitArea: { show: false } },
@@ -327,7 +327,7 @@ export function buildXyOption(config: GraphwerkConfig, inputs: SeriesInput[], ct
       trigger: "item",
       formatter: (p: { seriesIndex: number; value: [number, number] }) => {
         const yItem = yItems[p.seriesIndex];
-        return `${xItem.input.name}: <b>${formatNumber(p.value[0], xItem.input.cfg.float_precision, locale)}${unitOf(xItem.input)}</b><br>${yItem.input.name}: <b>${formatNumber(p.value[1], yItem.input.cfg.float_precision, locale)}${unitOf(yItem.input)}</b>`;
+        return `${escapeHtml(xItem.input.name)}: <b>${formatNumber(p.value[0], xItem.input.cfg.float_precision, locale)}${escapeHtml(unitOf(xItem.input))}</b><br>${escapeHtml(yItem.input.name)}: <b>${formatNumber(p.value[1], yItem.input.cfg.float_precision, locale)}${escapeHtml(unitOf(yItem.input))}</b>`;
       },
     },
     xAxis: [{ ...axis(`${xItem.input.name}${xItem.input.unit ? ` (${xItem.input.unit})` : ""}`, xItem.input), nameGap: 26, ...(extras ? { min: extras.x[0], max: extras.x[1] } : {}) }, ...(extras?.xAxes ?? [])],
@@ -569,7 +569,7 @@ export function buildFlowOption(config: GraphwerkConfig, inputs: SeriesInput[], 
       trigger: "item",
       formatter: (p: { dataType: string; name: string; value: number; data: { source?: string; target?: string } }) => {
         const name = p.dataType === "edge" ? (p.data.source === hubId ? p.data.target : p.data.source) : p.name;
-        return !name || name === hubId ? "" : `${name}: <b>${text(name, p.value)}</b>`;
+        return !name || name === hubId ? "" : `${escapeHtml(name)}: <b>${escapeHtml(text(name, p.value))}</b>`;
       },
     },
     series: empty
