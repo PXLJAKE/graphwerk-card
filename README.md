@@ -1088,7 +1088,14 @@ Handled differently:
 | `apex_config` | Height, legend, stacking, axis limits and dash patterns are taken over. Options that only style ApexCharts are ignored. |
 | `fill_raw` | Gaps stay gaps; `group_by.fill` fills them. |
 | `cache`, `update_delay`, `section_mode` | Not needed, Graphwerk does this on its own. |
-| `brush`, `layout`, `time_delta`, `header_actions`, `show.datalabels` | Not supported yet. The card still loads and the editor tells you. |
+| `range_selector` (3.0) | Becomes `range_buttons` with back and forward arrows. Presets like `last_7d` are taken over, calendar presets like `this_week` become rolling ranges (`7d`). |
+| `compare` (3.0) | One earlier period is drawn: `true` becomes the card's `graph_span`, `-1y` becomes `1y`, of a list the first entry counts. |
+| `type: rangeArea` (3.0) | With `statistics` or `group_by` it becomes a line with a min/max band (`band: true`). A band from two sources (`range`) is not supported yet. |
+| `show.chart_stats` (3.0) | `avg` becomes `show.average`, `min` and `max` become `show.extremas`. Other stats are not drawn. |
+| `curve: monotoneCubic` (3.0) | Becomes `curve: smooth`. |
+| `layout`, `modern_tooltip`, `downsample`, header `icon`, `mode`, `position`, `size` (3.0) | Ignored. Graphwerk has its own look (`style`), always shows all series in the tooltip and thins out long series on its own. |
+| JavaScript in options: `[[[ ... ]]]`, `EVAL:` | Not run. The option falls back to its default and the editor names it. `transform` and `data_generator` keep working. |
+| `brush`, `time_delta`, `header_actions`, `show.datalabels`, and from 3.0 `sync`, `energy_date_selection`, `chart_id`, `config_templates`, `show.header_stats`, `stack_group`, the chart type `timeline` and the series type `candlestick` | Not supported yet. The card still loads and the editor tells you. |
 
 For prices and forecasts you often no longer need a `data_generator`: `data_path` reads the list from the attribute directly.
 

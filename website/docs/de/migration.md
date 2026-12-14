@@ -1,6 +1,6 @@
 # Umstieg von apexcharts-card
 
-Graphwerk liest das Konfigurationsformat der `apexcharts-card` 2.x, du kannst also Karte für Karte umziehen. Optionen, die mit apexcharts-card 3.0 dazukamen, sind noch nicht abgedeckt. Der Übernahme-Bericht im Editor zeigt dir, was nicht übernommen wurde. Beide Karten können nebeneinander installiert bleiben.
+Graphwerk liest das Konfigurationsformat der `apexcharts-card`, du kannst also Karte für Karte umziehen. Das gilt auch für die Optionen aus apexcharts-card 3.0, soweit Graphwerk ein Gegenstück hat. Der Übernahme-Bericht im Editor zeigt dir, was angepasst und was nicht übernommen wurde. Beide Karten können nebeneinander installiert bleiben.
 
 ## Zwei Wege
 
@@ -22,7 +22,14 @@ Bei der Karte: `graph_span`, `span`, `yaxis`, `now`, `header`, `all_series_confi
 | `apex_config` | Höhe, Legende, Stapeln, Achsengrenzen und Strichmuster werden übernommen. Optionen, die nur ApexCharts gestalten, werden ignoriert. |
 | `fill_raw` | Lücken bleiben Lücken. `group_by.fill` füllt sie. |
 | `cache`, `update_delay`, `section_mode` | Nicht nötig, das macht Graphwerk von selbst. |
-| `brush`, `layout`, `time_delta`, `header_actions`, `show.datalabels` | Noch nicht unterstützt. Die Karte lädt trotzdem, und der Editor sagt es dir. |
+| `range_selector` (3.0) | Wird zu `range_buttons` mit Vor- und Zurück-Pfeilen. Vorgaben wie `last_7d` werden übernommen, Kalender-Zeiträume wie `this_week` werden zu gleitenden Zeiträumen (`7d`). |
+| `compare` (3.0) | Es wird ein früherer Zeitraum gezeichnet: `true` wird zum `graph_span` der Karte, `-1y` zu `1y`, bei einer Liste zählt der erste Eintrag. |
+| `type: rangeArea` (3.0) | Mit `statistics` oder `group_by` wird daraus eine Linie mit Band zwischen kleinstem und größtem Wert (`band: true`). Ein Band aus zwei Quellen (`range`) wird noch nicht unterstützt. |
+| `show.chart_stats` (3.0) | `avg` wird zu `show.average`, `min` und `max` werden zu `show.extremas`. Andere Kennzahlen werden nicht gezeichnet. |
+| `curve: monotoneCubic` (3.0) | Wird zu `curve: smooth`. |
+| `layout`, `modern_tooltip`, `downsample`, im Kopf `icon`, `mode`, `position`, `size` (3.0) | Werden ignoriert. Graphwerk hat ein eigenes Aussehen (`style`), zeigt im Tooltip immer alle Reihen und dünnt lange Reihen selbst aus. |
+| JavaScript in Optionen: `[[[ ... ]]]`, `EVAL:` | Wird nicht ausgeführt. Die Option fällt auf ihren Standardwert zurück und der Editor nennt sie. `transform` und `data_generator` funktionieren weiter. |
+| `brush`, `time_delta`, `header_actions`, `show.datalabels` und aus 3.0 `sync`, `energy_date_selection`, `chart_id`, `config_templates`, `show.header_stats`, `stack_group`, die Diagrammart `timeline` und die Reihenart `candlestick` | Noch nicht unterstützt. Die Karte lädt trotzdem, und der Editor sagt es dir. |
 
 ## Lohnt sich von Hand zu ändern
 
