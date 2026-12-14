@@ -104,3 +104,128 @@ describe("apexcharts-card configs", () => {
     expect(tibberPrices).toEqual(original);
   });
 });
+
+describe("apexcharts-card 3.0 configs", () => {
+  const base = { type: "custom:apexcharts-card", graph_span: "7d" };
+
+  it("turns range_selector presets into range buttons", () => {
+    const { config, report } = translateApex({
+      ...base,
+      range_selector: { navigation: true, compare: true, presets: ["last_24h", "this_week", { name: "last_30d", label: "Month" }, "calendar", "constructor"] },
+      series: [{ entity: "sensor.a" }],
+    });
+    expect(config.range_buttons).toEqual(["24h", "7d", "30d"]);
+    expect(config.range_selector).toBeUndefined();
+    const note = report.find((r) => r.path === "range_selector")!;
+    expect(note.status).toBe("adapted");
+    expect(note.note).toContain("calendar, constructor");
+    expect(translateApex({ ...base, range_selector: { presets: ["calendar"] }, series: [{ entity: "a" }] }).config.range_buttons).toBe(true);
+    expect(translateApex({ ...base, range_buttons: ["1h"], range_selector: { presets: ["last_24h"] }, series: [{ entity: "a" }] }).config.range_buttons).toEqual(["1h"]);
+  });
+
+  it("maps compare to one earlier period", () => {
+    const compare = (value: unknown) => (translateApex({ ...base, series: [{ entity: "a", compare: value }] }).config.series as Array<{ compare?: string }>)[0].compare;
+    expect(compare(true)).toBe("7d");
+    expect(compare(2)).toBe("7d");
+    expect(compare("-1y")).toBe("1y");
+    expect(compare([-1, "-1y"])).toBeUndefined();
+    expect(compare(["-1y", 1])).toBe("1y");
+    expect(compare("1d")).toBe("1d");
+    expect(compare(false)).toBeUndefined();
+    // A Graphwerk value is taken over without a note.
+    expect(statuses({ ...base, series: [{ entity: "a", compare: "1d" }] })["series[0].compare"]).toBeUndefined();
+  });
+
+  it("drops JavaScript in options but keeps transform and data_generator", () => {
+    const { config, report } = translateApex({
+      ...base,
+      yaxis: [{ min: "[[[ return 0; ]]]", max: 10 }],
+      now: { show: true, label: "EVAL:() => 'x'" },
+      series: [{ entity: "a", transform: "return x * 2;", data_generator: "return [[[1, 2]]];", name: "[[[ return 'n'; ]]]" }],
+    });
+    expect(config.yaxis).toEqual([{ max: 10 }]);
+    expect(config.now).toEqual({ show: true });
+    const s = (config.series as Array<Record<string, unknown>>)[0];
+    expect(s.transform).toBe("return x * 2;");
+    expect(s.data_generator).toBe("return [[[1, 2]]];");
+    expect(s.name).toBeUndefined();
+    expect(report.filter((r) => r.note?.includes("nicht ausgeführt")).map((r) => r.path)).toEqual(["yaxis[0].min", "now.label", "series[0].name"]);
+  });
+
+  it("translates new series options", () => {
+    const { config, report } = translateApex({
+      ...base,
+      all_series_config: { curve: "monotoneCubic" },
+      series: [
+        { entity: "a", type: "rangeArea", statistics: { period: "day" }, z_index: 2, id: "x" },
+        { type: "rangeArea", entity: "b", range: { low: { entity: "l" }, high: { entity: "h" } } },
+        { entity: "c", type: "candlestick", offset: "-1span", show: { chart_stats: ["avg", "min", "p95"], header_stats: ["min"], in_tooltip: false } },
+      ],
+    });
+    const [a, b, c] = config.series as Array<Record<string, unknown>>;
+    expect((config.all_series_config as Record<string, unknown>).curve).toBe("smooth");
+    expect(a).toMatchObject({ band: true });
+    expect(a.type).toBeUndefined();
+    expect(b.type).toBeUndefined();
+    expect(b.range).toBeUndefined();
+    expect(c.type).toBeUndefined();
+    expect(c.offset).toBe(`-${7 * 24 * 3_600_000}ms`);
+    expect(c.show).toEqual({ average: true, extremas: "min", header_stats: ["min"], in_tooltip: false });
+    const s = Object.fromEntries(report.map((r) => [r.path, r.status]));
+    expect(s["series[0].type"]).toBe("adapted");
+    expect(s["series[0].z_index"]).toBe("adapted");
+    expect(s["series[0].id"]).toBeUndefined();
+    expect(s["series[1].type"]).toBe("unsupported");
+    expect(s["series[2].type"]).toBe("unsupported");
+    expect(s["series[2].show.chart_stats"]).toBe("adapted");
+    expect(s["series[2].show.header_stats"]).toBe("unsupported");
+    expect(s["series[2].show.in_tooltip"]).toBe("adapted");
+    expect(report.find((r) => r.path === "series[2].show.chart_stats")!.note).toContain("p95");
+  });
+
+  it("explains the new main and header options", () => {
+    const s = statuses({
+      ...base,
+      layout: "modern",
+      modern_tooltip: { enabled: false },
+      downsample: true,
+      sync: { group: "a" },
+      energy_date_selection: true,
+      chart_id: "c",
+      config_templates: ["v2"],
+      chart_type: "timeline",
+      header: { show: true, title: "T", icon: "mdi:flash", mode: "compact", tap_action: { action: "none" } },
+      series: [{ entity: "a" }],
+    });
+    expect(s).toMatchObject({
+      layout: "adapted",
+      modern_tooltip: "adapted",
+      downsample: "adapted",
+      sync: "unsupported",
+      energy_date_selection: "unsupported",
+      chart_id: "unsupported",
+      config_templates: "unsupported",
+      chart_type: "unsupported",
+      "header.icon": "adapted",
+      "header.mode": "adapted",
+      "header.tap_action": "unsupported",
+    });
+    expect(translateApex({ ...base, layout: "minimal", series: [{ entity: "a" }] }).config.style).toBe("minimal");
+  });
+
+  it("a 3.0 config loads and does not change the original", () => {
+    const original = {
+      ...base,
+      layout: "modern",
+      range_selector: { presets: ["today", "last_7d"] },
+      all_series_config: { show: { chart_stats: ["avg"] } },
+      series: [{ entity: "sensor.a", compare: true, show: { chart_stats: ["max"] } }],
+    };
+    const copy = JSON.parse(JSON.stringify(original));
+    const cfg = normalizeConfig(original);
+    expect(original).toEqual(copy);
+    expect(cfg.range_buttons).toEqual(["24h", "7d"]);
+    expect(cfg.series[0].compare).toBe("7d");
+    expect(cfg.series[0].show).toMatchObject({ extremas: "max" });
+  });
+});
