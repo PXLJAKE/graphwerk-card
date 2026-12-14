@@ -2,6 +2,15 @@
 
 The authoritative list is [CHANGELOG.md](https://github.com/PXLJAKE/graphwerk-card/blob/main/CHANGELOG.md) in the repository. Releases are published on the [releases page](https://github.com/PXLJAKE/graphwerk-card/releases).
 
+## 0.8.0
+
+Released 2026-12-14.
+
+- Import understands apexcharts-card 3.0 configs: `range_selector` becomes range buttons, `compare` (true, number, `-1y`, list) one earlier period, `type: rangeArea` with statistics or grouping a min/max band, `show.chart_stats` the average line and extremas, `curve: monotoneCubic` smooth. Look-only options (`layout`, `modern_tooltip`, `downsample`, new header options) are explained and ignored; `sync`, `energy_date_selection`, timeline and candlestick are reported as not supported yet.
+- JavaScript in options (`[[[ ... ]]]` and `EVAL:`) is no longer passed on as text: the option falls back to its default and the import report names it. `transform` and `data_generator` are unchanged.
+
+- Documentation: `apexcharts-card` is no longer described as archived. The project is active again and released 3.0.0.
+
 ## 0.7.1
 
 Released 2026-12-14.
